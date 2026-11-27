@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from enum import Enum
 from uuid import UUID
 
 HORA_COSTA_RICA = timezone(timedelta(hours = -6))

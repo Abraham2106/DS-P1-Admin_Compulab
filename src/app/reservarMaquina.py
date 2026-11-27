@@ -124,13 +124,12 @@ class ReservaFacade:
         return False
     
     def verificarHorasSemanales(self, estudiante_id: str, franja: Franja) -> bool:
-        """Funciónm para comprobar si el estudiante supera las 6 horas semanales."""
+        """Función para comprobar si el estudiante supera las 6 horas semanales."""
         reservas_semana = self._reservas_del_estudiante(estudiante_id, franja)
 
         minutos_usados = 0
         for reserva in reservas_semana:
-            if reserva.estado.esta_activa():
-                minutos_usados += reserva.franja.minutos
+            minutos_usados += reserva.franja.minutos
         
         minutos_totales = minutos_usados + franja.minutos
         supera_el_limite = minutos_totales > 360

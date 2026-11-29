@@ -84,7 +84,7 @@ class CierreFacade:
             "pagos":pagos,
             "total":sum((pago["monto"] for pago in pagos),Decimal(0)),
             "horasSinPaga":[pago for pago in pagos if pago["horasSinPaga"]>0],
-            "archivo":{"nombre":f"{mes}Bescas.csv","contenido":"\n".join(lineas)+"\n"}
+            "archivo":{"nombre":f"{mes}Becas.csv","contenido":"\n".join(lineas)+"\n"}
         }
     def _horas(self,minutos:int)->Decimal:
         return (Decimal(minutos)/60).quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)

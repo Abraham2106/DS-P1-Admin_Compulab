@@ -9,7 +9,7 @@ from ..horario import HORA_COSTA_RICA, Asistente
 class ErrorCierre(ValueError):
     pass
 
-@dataclass
+@dataclass (frozen=True)
 class Marca:
 ## Marca lo que el asistente realemente trabajo
     asistente_id: str
@@ -34,17 +34,17 @@ class Marca:
     def minutos(self) -> int:
         return int((self.salida -self.entrada).total_seconds()//60)
 
-class repositorioMarcas(Protocol):
+class RepositorioMarcas(Protocol):
     def periodo(self, desde:datetime, hasta:datetime) -> Iterable[Marca]: ...
 
-class repositorioAsistentes(Protocol):
-    def obtener(self, asistente_id: str, fecha: datetime) -> Asisistente | None: ...
+class RepositorioAsistentes(Protocol):
+    def obtener(self, asistente_id: str, fecha: datetime) -> Asistente | None: ...
 
-class repositorioTarifas(Protocol):
+class RepositorioTarifas(Protocol):
     def tarifaPorHora(self, asistente_id: str, fecha: datetime) -> Decimal: ...
     def extras(self, fecha:datetime) -> Decimal: ...
 
-class repositorioCierres(Protocol):
+class RepositorioCierres(Protocol):
     def mesCerrado(self, mes:str)-> bool: ...
     def guardar(self, mes:str, resultado:dict) ->None: ...
 
@@ -54,10 +54,10 @@ class Reloj(Protocol):
 class CierreFacade:
     def __init__(
         self,
-        marcas: repositorioMarcas,
-        asistentes: repositorioAsistentes,
-        tarifas: repositorioTarifas,
-        cierres: repositorioCierres,
+        marcas: RepositorioMarcas,
+        asistentes: RepositorioAsistentes,
+        tarifas: RepositorioTarifas,
+        cierres: RepositorioCierres,
         reloj: Reloj
     ) -> None:
         self._marcas = marcas
@@ -68,13 +68,27 @@ class CierreFacade:
 
     def periodoACerrar(self)-> tuple[datetime,datetime]:
         ahora=self._reloj.ahora().astimezone(HORA_COSTA_RICA)
-        hasta=datetime.combine(ahora.date.replace(day=1),time.min,tzinfo=HORA_COSTA_RICA)
+        hasta=datetime.combine(ahora.date().replace(day=1),time.min,tzinfo=HORA_COSTA_RICA)
         desde=(hasta-timedelta(days=1)).replace(day=1)
         return desde,hasta
     
     def tieneExtras(self, marca:Marca) -> bool:
         return marca.inicioTurno.hour>=18 or marca.inicioTurno.weekday()>=5
-    def 
+    
+    def generarResultado(self, mes:str, pagos: list[dict]) -> dict:
+        lineas=["asistente_id,mes,horasPagadas,monto"]
+        for pago in pagos:
+            lineas.append(f"{pago['asistente_id']},{mes},{pago['horasPagadas']},{pago['monto']}")
+        return{
+            "mes":mes,
+            "pagos":pagos,
+            "total":sum((pago["monto"] for pago in pagos),Decimal(0)),
+            "horasSinPaga":[pago for pago in pagos if pago["horasSinPaga"]>0],
+            "archivo":{"nombre":f"{mes}Bescas.csv","contenido":"\n".join(lineas)+"\n"}
+        }
+    def _horas(self,minutos:int)->Decimal:
+        return (Decimal(minutos)/60).quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
+    
     def calcularPago(self, asistente_id:str, marcas:list[Marca],desde:datetime) -> dict | None:
         asistente=self._asistentes.obtener(asistente_id,desde)
         if asistente is None:
@@ -95,7 +109,7 @@ class CierreFacade:
             if marca.entrada<desde:
                 continue
             libres=max(0,asistente.tope_semanal_minutos-usados)
-            pagados=min(marca.minutos-pagados)
+            pagados=min(marca.minutos,libres)
             minutosPagados+=pagados
             minutosSinPaga+=marca.minutos-pagados
             factor=1+extra if self.tieneExtras(marca) else Decimal(1)
@@ -117,7 +131,7 @@ class CierreFacade:
             porAsistente.setdefault(marca.asistente_id,[]).append(marca)
         pagos=[]
         for asistente_id in sorted(porAsistente):
-            pago=self.calcularPago(asistente_id,porAsistente[asistente_id])
+            pago=self.calcularPago(asistente_id,porAsistente[asistente_id],desde)
             if pago is not None:
                 pagos.append(pago)
         return pagos
@@ -128,7 +142,7 @@ class CierreFacade:
             if self._cierres.mesCerrado(mes):
                 raise ErrorCierre(f"El mes {mes} ya fue cerrado.")
             pagos=self.consolidarPagos(desde,hasta)
-            resultado=self.generarResultado(pagos)
+            resultado=self.generarResultado(mes,pagos)
             self._cierres.guardar(mes,resultado)
             return resultado
     

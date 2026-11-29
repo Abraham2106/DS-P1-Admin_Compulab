@@ -36,18 +36,6 @@ export function Toast({ toast, onDismiss }: ToastProps) {
           {toast.description && (
             <p className="mt-0.5 text-sm text-zinc-600">{toast.description}</p>
           )}
-          {toast.actionLabel && toast.onAction && (
-            <button
-              type="button"
-              onClick={() => {
-                toast.onAction?.();
-                onDismiss();
-              }}
-              className="mt-2 inline-flex min-h-[32px] items-center rounded-md px-2 text-sm font-semibold text-[var(--color-primary)] underline-offset-2 hover:bg-zinc-100 hover:underline"
-            >
-              {toast.actionLabel}
-            </button>
-          )}
         </div>
         <button
           type="button"

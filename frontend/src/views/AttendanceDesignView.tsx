@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LogIn, LogOut, RotateCcw, Clock, CheckCircle2 } from 'lucide-react';
+import { LogIn, LogOut, Clock, CheckCircle2 } from 'lucide-react';
 import { ToastMessage } from '../components/ui/Toast';
 import { Button } from '../components/ui/Button';
 
@@ -28,12 +28,6 @@ export function AttendanceDesignView({ onToast }: AttendanceDesignViewProps) {
       title: 'Salida registrada',
       description: 'Turno completado · 11:00',
     });
-  };
-
-  const handleReset = () => {
-    setStatus('pending');
-    setCheckInTime(null);
-    setCheckOutTime(null);
   };
 
   return (
@@ -94,7 +88,6 @@ export function AttendanceDesignView({ onToast }: AttendanceDesignViewProps) {
           </Button>
 
           <Button
-            variant="secondary"
             disabled={status !== 'in-shift'}
             onClick={handleCheckOut}
             className="min-h-[56px] w-full rounded-xl text-base"
@@ -103,17 +96,6 @@ export function AttendanceDesignView({ onToast }: AttendanceDesignViewProps) {
             Marcar salida
           </Button>
         </div>
-
-        {status !== 'pending' && (
-          <Button
-            variant="ghost"
-            onClick={handleReset}
-            className="mt-4 w-full text-xs text-zinc-600"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reiniciar vista
-          </Button>
-        )}
       </div>
       <p className="mt-3 text-xs text-zinc-600">Vista móvil de marcaje · Solo diseño</p>
     </div>

@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Lock, Download, ArrowUpDown, AlertTriangle } from 'lucide-react';
+import { Lock, Download, AlertTriangle } from 'lucide-react';
 import {
-  ACTIVE_RATES,
   AssistantSettlement,
   MONTHLY_SETTLEMENTS_OCT,
   MONTHLY_SETTLEMENTS_SEP,
@@ -16,7 +15,6 @@ interface MonthlyCloseViewProps {
 }
 
 type PeriodKey = '2026-10' | '2026-09' | '2026-11';
-type SortField = 'name' | 'workedHours' | 'paidHours' | 'amountToPay';
 
 function formatCRC(value: number) {
   return `₡${value.toLocaleString('es-CR', {
@@ -29,9 +27,6 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
   const [period, setPeriod] = useState<PeriodKey>('2026-10');
   const [octClosed, setOctClosed] = useState(false);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
-  const [ratesModalOpen, setRatesModalOpen] = useState(false);
-  const [sortField, setSortField] = useState<SortField>('name');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
   const periodStatus: 'open' | 'closed' | 'in-progress' =
     period === '2026-09'
@@ -56,26 +51,6 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
         ? MONTHLY_SETTLEMENTS_SEP
         : [];
 
-  const sortedRows = useMemo(() => {
-    const copy = [...rows];
-    copy.sort((a, b) => {
-      const cmp =
-        sortField === 'name'
-          ? a.name.localeCompare(b.name, 'es')
-          : a[sortField] - b[sortField];
-      return sortDir === 'asc' ? cmp : -cmp;
-    });
-    return copy;
-  }, [rows, sortField, sortDir]);
-
-  const toggleSort = (field: SortField) => {
-    if (sortField === field) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortField(field);
-      setSortDir(field === 'name' ? 'asc' : 'desc');
-    }
-  };
 
   const totals = useMemo(() => {
     return rows.reduce(
@@ -129,9 +104,6 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
             <option value="2026-11">Noviembre 2026 · En curso</option>
           </select>
 
-          <Button variant="secondary" onClick={() => setRatesModalOpen(true)}>
-            Tarifas
-          </Button>
 
           <Button disabled={periodStatus !== 'open'} onClick={() => setConfirmModalOpen(true)}>
             <Lock className="h-4 w-4" aria-hidden="true" />
@@ -184,101 +156,24 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
             </Alert>
           )}
 
-          {/* At-a-Glance Stat Callouts (Stephen Few + Ley de Miller: 4 KPIs) */}
-          <div className="grid grid-cols-2 divide-y divide-zinc-200/80 rounded-xl border border-zinc-200 bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-            <div className="px-5 py-4">
-              <p className="text-xs font-medium text-zinc-600">Asistentes</p>
-              <p className="mt-1 font-mono text-xl font-semibold text-zinc-900 tabular-nums">
-                {rows.length}
-              </p>
-            </div>
-            <div className="px-5 py-4">
-              <p className="text-xs font-medium text-zinc-600">Horas pagadas</p>
-              <p className="mt-1 font-mono text-xl font-semibold text-zinc-900 tabular-nums">
-                {totals.paid} h
-              </p>
-            </div>
-            <div className="px-5 py-4">
-              <p className="text-xs font-medium text-zinc-600">Horas sin paga</p>
-              <p
-                className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
-                  totals.unpaid > 0 ? 'text-amber-800' : 'text-zinc-900'
-                }`}
-              >
-                {totals.unpaid > 0 ? `${totals.unpaid} h` : '—'}
-              </p>
-            </div>
-            <div className="px-5 py-4">
-              <p className="text-xs font-medium text-zinc-600">Total a pagar</p>
-              <p className="mt-1 font-mono text-xl font-semibold text-zinc-900 tabular-nums">
-                {formatCRC(totals.amount)}
-              </p>
-            </div>
-          </div>
-
           {/* Desktop Table: Tufte high Data-Ink Ratio, sticky header, sortable columns */}
           <div className="hidden overflow-hidden rounded-xl border border-zinc-200 bg-white md:block">
             <div className="max-h-[460px] overflow-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead className="sticky top-0 z-10 border-b border-zinc-200 bg-white text-xs font-semibold text-zinc-600">
                   <tr>
-                    <th
-                      className="px-5 py-3.5"
-                      aria-sort={
-                        sortField === 'name'
-                          ? sortDir === 'asc'
-                            ? 'ascending'
-                            : 'descending'
-                          : 'none'
-                      }
-                    >
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('name')}
-                        className="inline-flex items-center gap-1 hover:text-zinc-900"
-                      >
-                        Asistente
-                        <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </th>
+                    <th className="px-5 py-3.5">Asistente</th>
                     <th className="px-3 py-3.5">Cat.</th>
-                    <th className="px-3 py-3.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('workedHours')}
-                        className="inline-flex items-center gap-1 hover:text-zinc-900"
-                      >
-                        Trabajadas
-                        <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </th>
+                    <th className="px-3 py-3.5 text-right">Trabajadas</th>
                     <th className="px-3 py-3.5 text-right">Extra</th>
-                    <th className="px-3 py-3.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('paidHours')}
-                        className="inline-flex items-center gap-1 hover:text-zinc-900"
-                      >
-                        Pagadas
-                        <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </th>
+                    <th className="px-3 py-3.5 text-right">Pagadas</th>
                     <th className="px-3 py-3.5 text-right">Sin paga</th>
-                    <th className="px-4 py-3.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('amountToPay')}
-                        className="inline-flex items-center gap-1 hover:text-zinc-900"
-                      >
-                        Monto
-                        <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </th>
+                    <th className="px-4 py-3.5 text-right">Monto</th>
                     <th className="px-5 py-3.5">Observación</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
-                  {sortedRows.map((row) => (
+                  {rows.map((row) => (
                     <tr key={row.id} className="hover:bg-zinc-50/70">
                       <td className="px-5 py-3.5">
                         <span className="font-medium text-zinc-900">{row.name}</span>
@@ -327,7 +222,7 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
 
           {/* Mobile Stacked Cards (adaptación responsiva de tablas — Guía de Componentes) */}
           <div className="space-y-3 md:hidden">
-            {sortedRows.map((row) => (
+            {rows.map((row) => (
               <article
                 key={row.id}
                 className="rounded-xl border border-zinc-200 bg-white p-4 text-sm"
@@ -374,12 +269,6 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
             ))}
           </div>
 
-          {/* Metadatos de fuente y actualización (Validación de datos en reportes) */}
-          <p className="text-xs text-zinc-600">
-            Fuente: Registro de marcas de asistencia · Actualizado el{' '}
-            {period === '2026-09' ? '01 oct 2026, 00:04' : '01 nov 2026, 00:05'}. Los guiones (—)
-            indican ausencia de recargo o excedente.
-          </p>
         </>
       )}
 
@@ -402,37 +291,6 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
         </div>
       </Modal>
 
-      {/* Active Rates Modal */}
-      <Modal
-        open={ratesModalOpen}
-        title="Tarifas vigentes"
-        subtitle="Aplicadas según la fecha de cada turno"
-        onClose={() => setRatesModalOpen(false)}
-      >
-        <div className="divide-y divide-zinc-100 text-sm">
-          {ACTIVE_RATES.map((rate) => (
-            <div key={rate.category} className="flex items-center justify-between py-3">
-              <div>
-                <p className="font-medium text-zinc-900">Categoría {rate.category}</p>
-                <p className="text-xs text-zinc-600">Vigente desde {rate.effectiveFrom}</p>
-              </div>
-              <div className="text-right font-mono">
-                <p className="font-semibold text-zinc-900">{formatCRC(rate.hourlyRate)}/h</p>
-                <p className="text-xs text-zinc-600">+{rate.surchargePercent}% recargo</p>
-              </div>
-            </div>
-          ))}
-        </div>
-        <p className="mt-3 text-xs leading-relaxed text-zinc-600">
-          El recargo aplica una sola vez a turnos que inician a las 18:00 o después, o en fin de
-          semana.
-        </p>
-        <div className="mt-5 flex justify-end">
-          <Button variant="secondary" onClick={() => setRatesModalOpen(false)}>
-            Cerrar
-          </Button>
-        </div>
-      </Modal>
     </div>
   );
 }

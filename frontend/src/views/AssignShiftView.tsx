@@ -4,8 +4,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
-  ChevronLeft,
-  ChevronRight,
   X,
   XCircle,
 } from 'lucide-react';
@@ -16,7 +14,6 @@ import { Alert } from '../components/ui/Alert';
 import {
   api,
   AsistenteAPI,
-  BloqueDisponibilidad,
   Laboratorio,
   TurnoAPI,
   estaDisponible,
@@ -28,7 +25,6 @@ interface AssignShiftViewProps {
 
 const HOURS = Array.from({ length: 13 }, (_, i) => i + 7);
 const HOUR_HEIGHT = 48;
-const NOMBRES_DIA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
 function formatHour(h: number) {
   return `${String(h).padStart(2, '0')}:00`;
@@ -69,14 +65,6 @@ function turnoToShift(t: TurnoAPI): Shift {
     status: asignado ? 'Asignado' : 'Sin cubrir',
     acceptedOutsideAvailability: t.aceptado_fuera_de_disponibilidad,
   };
-}
-
-function formatearDisponibilidad(bloques: BloqueDisponibilidad[]): string {
-  if (!bloques.length) return 'Sin disponibilidad declarada';
-  return [...bloques]
-    .sort((a, b) => a.dia - b.dia || a.inicio.localeCompare(b.inicio))
-    .map((b) => `${NOMBRES_DIA[b.dia]} ${b.inicio}–${b.fin}`)
-    .join(' · ');
 }
 
 export function AssignShiftView({ onToast }: AssignShiftViewProps) {
@@ -302,15 +290,9 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
             ))}
           </select>
 
-          <div className="inline-flex min-h-[44px] items-center rounded-lg border border-zinc-300 bg-white px-1 text-sm text-zinc-700">
-            <Button variant="icon" aria-label="Semana anterior" title="Semana anterior" className="h-9 w-9">
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <span className="px-2 font-medium tabular-nums">19 – 25 Oct</span>
-            <Button variant="icon" aria-label="Semana siguiente" title="Semana siguiente" className="h-9 w-9">
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
+          <span className="inline-flex min-h-[44px] items-center rounded-lg border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 tabular-nums">
+            19 – 25 Oct 2026
+          </span>
 
           <Button onClick={() => openDrawer()} disabled={!labs.length}>
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -583,9 +565,6 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
                   const exceedsCap =
                     duration > 0 && asist.assignedHoursThisWeek + duration > asist.weeklyCapHours;
                   const inactive = asist.status !== 'Activo';
-                  const pct = asist.weeklyCapHours
-                    ? Math.min(100, Math.round((asist.assignedHoursThisWeek / asist.weeklyCapHours) * 100))
-                    : 0;
 
                   let statusLabel = 'Disponible';
                   let statusTone = 'text-emerald-700';
@@ -637,17 +616,6 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
                           <StatusIcon className="h-3.5 w-3.5" aria-hidden="true" />
                           {statusLabel}
                         </span>
-                      </div>
-                      <p className="mt-1.5 truncate text-xs text-zinc-600">
-                        {formatearDisponibilidad(asist.disponibilidad)}
-                      </p>
-                      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200/80">
-                        <div
-                          style={{ width: `${pct}%` }}
-                          className={`h-full rounded-full ${
-                            exceedsCap ? 'bg-rose-600' : 'bg-[var(--color-primary)]'
-                          }`}
-                        />
                       </div>
                     </button>
                   );

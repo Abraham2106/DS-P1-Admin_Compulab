@@ -131,8 +131,6 @@ export function ReserveMachineView({ onToast }: ReserveMachineViewProps) {
     }
   };
 
-  const quotaPct = Math.round((usedWeeklyHours / maxWeeklyHours) * 100);
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -146,27 +144,9 @@ export function ReserveMachineView({ onToast }: ReserveMachineViewProps) {
           </p>
         </div>
 
-        <div className="w-full sm:w-52">
-          <div className="flex items-center justify-between text-xs text-zinc-700 tabular-nums">
-            <span>Cupo semanal</span>
-            <span className="font-mono font-semibold">
-              {usedWeeklyHours} / {maxWeeklyHours} h
-            </span>
-          </div>
-          <div
-            className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-zinc-200"
-            role="progressbar"
-            aria-valuenow={usedWeeklyHours}
-            aria-valuemin={0}
-            aria-valuemax={maxWeeklyHours}
-            aria-label="Horas semanales reservadas"
-          >
-            <div
-              style={{ width: `${quotaPct}%` }}
-              className="h-full rounded-full bg-[var(--color-primary)]"
-            />
-          </div>
-        </div>
+        <p className="font-mono text-sm font-medium text-zinc-700 tabular-nums">
+          {usedWeeklyHours} / {maxWeeklyHours} h esta semana
+        </p>
       </div>
 
       {/* Single Clean Filter Row */}

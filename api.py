@@ -32,9 +32,8 @@ app.add_middleware(
     allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
 )
 
-# ============================================================
-# CU RESERVAR MÁQUINA — repos mock (lo que ya tenías)
-# ============================================================
+
+# Clase de Repositorio de ReservasMock para el CU de Reservar una máquina
 class RepositorioReservasMock:
     def __init__(self):
         self.reservas = []
@@ -66,11 +65,10 @@ class RepositorioReservasMock:
 repo_reservas = RepositorioReservasMock()
 facade_reservas = ReservaFacade(repo_reservas, repo_reservas, repo_reservas, repo_reservas)
 
-# ============================================================
-# CU ASIGNAR TURNO — repos mock (nuevo)
-# ============================================================
 
-# Metadatos que el dominio no modela (nombre, categoría) pero el frontend necesita.
+# CU de Asignar turno a un asistente
+
+# Nombre y categoría del asistente como mocks
 _ASISTENTES_META = {
     "asist-01": {"name": "Ana Jiménez",   "category": "A"},
     "asist-02": {"name": "Luis Mora",     "category": "A"},
@@ -122,7 +120,7 @@ class RepositorioAsistentesMock:
                 ),
             ),
             "asist-04": Asistente(
-                id="asist-04", activo=False,   # inactivo a propósito
+                id="asist-04", activo=False,
                 tope_semanal_minutos=10 * 60,
                 laboratorios=frozenset({"lab-04"}),
                 disponibilidad=(BloqueDisponible(2, time(7), time(12)),),
@@ -148,7 +146,6 @@ class RepositorioTurnosMock:
     def _seed_semana_actual(self):
         hoy = self._reloj.ahora()
         lunes = hoy.date() - timedelta(days=hoy.weekday())
-        # martes 08–11 (asist-01) y jueves 14–17 (asist-02) en lab-01
         self._turnos.append(self._crear("lab-01", "asist-01", lunes + timedelta(days=1), 8, 11))
         self._turnos.append(self._crear("lab-01", "asist-02", lunes + timedelta(days=3), 14, 17))
 
@@ -165,7 +162,7 @@ class RepositorioTurnosMock:
                 if t.asistente_id == asistente_id and desde <= t.franja.inicio < hasta]
 
     def del_laboratorio(self, laboratorio_id, franja):
-        # devuelve todos los del mismo día; el CU filtra por traslape
+        # Se retornan todos los del mismo día, el CU filtra por traslape
         return [t for t in self._turnos
                 if t.laboratorio_id == laboratorio_id
                 and t.franja.inicio.date() == franja.inicio.date()]
@@ -185,7 +182,7 @@ repo_turnos = RepositorioTurnosMock(reloj_turnos)
 asignar_turno_service = AsignarTurno(repo_asistentes, repo_turnos, reloj_turnos)
 
 
-# Helpers de serialización
+# Helpers de la serialización
 def _minutos_semana(asistente_id: str, fecha: datetime) -> int:
     lunes = fecha.date() - timedelta(days=fecha.weekday())
     inicio = datetime.combine(lunes, time.min, tzinfo=HORA_CR_TURNO)
@@ -207,19 +204,15 @@ def _turno_to_dict(t: Turno) -> dict:
     }
 
 
-# ============================================================
-# ENDPOINTS — Reservar máquina (los que ya tenías)
-# ============================================================
+# Endpoints del CU de Reservar una máquina
 
 @app.get("/api/maquinas")
 def obtener_maquinas():
     return list(repo_reservas.maquinas.values())
 
-
 @app.get("/api/zonas")
 def obtener_zonas():
     return sorted({m["zone"] for m in repo_reservas.maquinas.values()})
-
 
 class ReservaRequest(BaseModel):
     estudiante_id: str
@@ -228,6 +221,38 @@ class ReservaRequest(BaseModel):
     inicio: str
     fin: str
 
+@app.get("/api/turnos/franja")
+def hay_turno_en_franja(laboratorio_id: str, inicio: str, fin: str):
+    """Se indica si existe un turno de asistente que cubra la franja solicitada."""
+    from datetime import datetime as _dt
+    inicio_dt = _dt.fromisoformat(inicio).replace(tzinfo=HORA_CR_TURNO)
+    fin_dt = _dt.fromisoformat(fin).replace(tzinfo=HORA_CR_TURNO)
+    franja = FranjaTurno(inicio_dt, fin_dt)
+    return {"abierto": repo_reservas.hay_turno_en_franja(laboratorio_id, franja)}
+
+@app.get("/api/reservas/estudiante/{estudiante_id}/semana")
+def reservas_semana_estudiante(estudiante_id: str, fecha: str):
+    """Se retornan las reservas activas del estudiante en la semana de la fecha dada."""
+    from datetime import datetime as _dt
+    ref = _dt.fromisoformat(fecha).replace(tzinfo=HORA_CR_RESERVA)
+    lunes = ref.date() - timedelta(days=ref.weekday())
+    inicio = _dt.combine(lunes, time.min, tzinfo=HORA_CR_RESERVA)
+    fin = inicio + timedelta(days=7)
+    reservas = list(repo_reservas.del_estudiante_semana(estudiante_id, inicio, fin))
+    minutos = sum(r.franja.minutos for r in reservas if r.estado.esta_activa())
+    return {
+        "activas": [
+            {
+                "id": str(r.id),
+                "maquina_id": r.maquina_id,
+                "inicio": r.franja.inicio.strftime("%Y-%m-%dT%H:%M"),
+                "fin": r.franja.fin.strftime("%Y-%m-%dT%H:%M"),
+            }
+            for r in reservas if r.estado.esta_activa()
+        ],
+        "minutos_usados": minutos,
+        "horas_usadas": minutos / 60,
+    }
 
 @app.post("/api/reservar")
 def reservar(req: ReservaRequest):
@@ -245,14 +270,11 @@ def reservar(req: ReservaRequest):
         return {"status": "error", "mensaje": f"Error inesperado: {e}"}
 
 
-# ============================================================
-# ENDPOINTS — Asignar turno (nuevos)
-# ============================================================
+# Endpoints del CU de Asignar un turno a un asistente
 
 @app.get("/api/laboratorios")
 def listar_laboratorios():
     return _LABORATORIOS
-
 
 @app.get("/api/asistentes")
 def listar_asistentes(laboratorio_id: str):
@@ -285,12 +307,12 @@ def listar_turnos(laboratorio_id: str, desde: str, hasta: str):
 
 class AsignarTurnoRequest(BaseModel):
     coordinador_id: str = "coord-soporte-1"
-    rol: str = "soporte"                      # "soporte" | "laboratorio"
+    rol: str = "soporte"
     laboratorio_id: str
     asistente_id: str
-    fecha: str                                # "YYYY-MM-DD"
-    hora_inicio: str                          # "HH:MM"
-    hora_fin: str                             # "HH:MM"
+    fecha: str
+    hora_inicio: str
+    hora_fin: str
     acepto_fuera_disponibilidad: bool = False
 
 

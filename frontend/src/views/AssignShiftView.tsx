@@ -4,6 +4,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  ChevronLeft,
+  ChevronRight,
   X,
   XCircle,
 } from 'lucide-react';
@@ -30,23 +32,34 @@ function formatHour(h: number) {
   return `${String(h).padStart(2, '0')}:00`;
 }
 
-function rangoSemanaActual() {
-  const hoy = new Date();
-  const lunes = new Date(hoy);
-  lunes.setDate(hoy.getDate() - ((hoy.getDay() + 6) % 7));
-  const domingo = new Date(lunes);
-  domingo.setDate(lunes.getDate() + 6);
-  const fmt = (d: Date) => d.toISOString().slice(0, 10);
-  return { desde: fmt(lunes), hasta: fmt(domingo) };
+// --- Helpers de fecha (sin toISOString para evitar desfase UTC en Costa Rica) ---
+const HOY = new Date();
+
+function lunesDeEstaSemana(base: Date): Date {
+  const l = new Date(base);
+  l.setHours(0, 0, 0, 0);
+  l.setDate(base.getDate() - ((base.getDay() + 6) % 7));
+  return l;
 }
 
-function fechaDelDia(dayIndex: number): string {
-  const hoy = new Date();
-  const lunes = new Date(hoy);
-  lunes.setDate(hoy.getDate() - ((hoy.getDay() + 6) % 7));
+function fechaDeCelda(dayIndex: number, base: Date = HOY): Date {
+  const lunes = lunesDeEstaSemana(base);
   const d = new Date(lunes);
   d.setDate(lunes.getDate() + dayIndex);
-  return d.toISOString().slice(0, 10);
+  return d;
+}
+
+function esFechaPasada(dayIndex: number, startHour: number, base: Date = HOY): boolean {
+  const fecha = fechaDeCelda(dayIndex, base);
+  fecha.setHours(startHour, 0, 0, 0);
+  return fecha.getTime() <= HOY.getTime();
+}
+
+function formatoISO(fecha: Date): string {
+  const y = fecha.getFullYear();
+  const m = String(fecha.getMonth() + 1).padStart(2, '0');
+  const d = String(fecha.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 function turnoToShift(t: TurnoAPI): Shift {
@@ -72,6 +85,7 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
   const [assistants, setAssistants] = useState<AsistenteAPI[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [selectedLabId, setSelectedLabId] = useState<string>('');
+  const [semanaBase, setSemanaBase] = useState<Date>(() => lunesDeEstaSemana(HOY));
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -100,12 +114,13 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
     })();
   }, []);
 
-  // Cargar asistentes y turnos al cambiar de laboratorio
+  // Cargar asistentes y turnos al cambiar de laboratorio o de semana
   useEffect(() => {
     if (!selectedLabId) return;
     (async () => {
       try {
-        const { desde, hasta } = rangoSemanaActual();
+        const desde = formatoISO(fechaDeCelda(0, semanaBase));
+        const hasta = formatoISO(fechaDeCelda(6, semanaBase));
         const [asis, turnos] = await Promise.all([
           api.asistentes(selectedLabId),
           api.turnos(selectedLabId, desde, hasta),
@@ -120,7 +135,7 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
         setError((e as Error).message);
       }
     })();
-  }, [selectedLabId]);
+  }, [selectedLabId, semanaBase]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -179,6 +194,9 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
     if (invalidRange) {
       return 'La hora de fin debe ser posterior a la de inicio. Ajuste la hora de fin para continuar.';
     }
+    if (esFechaPasada(dayIndex, startHour, semanaBase)) {
+      return 'La fecha y hora de inicio ya pasaron. Elija una franja futura.';
+    }
     if (overlappingLabShift) {
       return `Esta franja se traslapa con un turno existente (${formatHour(overlappingLabShift.startHour)}–${formatHour(overlappingLabShift.endHour)}). Elija otro horario libre.`;
     }
@@ -202,6 +220,9 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
     return null;
   }, [
     invalidRange,
+    dayIndex,
+    startHour,
+    semanaBase,
     overlappingLabShift,
     selectedAssistant,
     hasConflictOnSlot,
@@ -234,7 +255,7 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
       const turno = await api.asignarTurno({
         laboratorio_id: selectedLabId,
         asistente_id: selectedAssistant.id,
-        fecha: fechaDelDia(dayIndex),
+        fecha: formatoISO(fechaDeCelda(dayIndex, semanaBase)),
         hora_inicio: formatHour(startHour),
         hora_fin: formatHour(endHour),
         acepto_fuera_disponibilidad: !availableForSlot && acceptedOutsideAvailability,
@@ -245,7 +266,6 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
         return [...sinAnterior, turnoToShift(turno)];
       });
 
-      // Refrescar horas asignadas
       try {
         const refreshed = await api.asistentes(selectedLabId);
         setAssistants(refreshed);
@@ -266,6 +286,18 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
     } finally {
       setSaving(false);
     }
+  };
+
+  const irSemanaAnterior = () => {
+    const nueva = new Date(semanaBase);
+    nueva.setDate(semanaBase.getDate() - 7);
+    setSemanaBase(nueva);
+  };
+
+  const irSemanaSiguiente = () => {
+    const nueva = new Date(semanaBase);
+    nueva.setDate(semanaBase.getDate() + 7);
+    setSemanaBase(nueva);
   };
 
   return (
@@ -290,9 +322,38 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
             ))}
           </select>
 
-          <span className="inline-flex min-h-[44px] items-center rounded-lg border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 tabular-nums">
-            19 – 25 Oct 2026
-          </span>
+          <div className="inline-flex min-h-[44px] items-center rounded-lg border border-zinc-300 bg-white px-1 text-sm text-zinc-700">
+            <Button
+              variant="icon"
+              aria-label="Semana anterior"
+              title="Semana anterior"
+              className="h-9 w-9"
+              onClick={irSemanaAnterior}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <span className="px-2 font-medium tabular-nums">
+              {fechaDeCelda(0, semanaBase).toLocaleDateString('es-CR', {
+                day: 'numeric',
+                month: 'short',
+              })}{' '}
+              –{' '}
+              {fechaDeCelda(6, semanaBase).toLocaleDateString('es-CR', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })}
+            </span>
+            <Button
+              variant="icon"
+              aria-label="Semana siguiente"
+              title="Semana siguiente"
+              className="h-9 w-9"
+              onClick={irSemanaSiguiente}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
 
           <Button onClick={() => openDrawer()} disabled={!labs.length}>
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -340,15 +401,23 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
           <div className="min-w-[820px]">
             <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b border-zinc-200 bg-zinc-50/70">
               <div className="border-r border-zinc-200/80" />
-              {DAYS_OF_WEEK.map((day) => (
-                <div
-                  key={day.index}
-                  className="border-r border-zinc-200/60 px-2 py-3 text-center last:border-r-0"
-                >
-                  <span className="text-sm font-semibold text-zinc-900">{day.short}</span>
-                  <span className="ml-1.5 text-xs text-zinc-600">{day.date}</span>
-                </div>
-              ))}
+              {DAYS_OF_WEEK.map((day) => {
+                const fecha = fechaDeCelda(day.index, semanaBase);
+                const esPasado = esFechaPasada(day.index, 7, semanaBase);
+                return (
+                  <div
+                    key={day.index}
+                    className={`border-r border-zinc-200/60 px-2 py-3 text-center last:border-r-0 ${
+                      esPasado ? 'opacity-50' : ''
+                    }`}
+                  >
+                    <span className="text-sm font-semibold text-zinc-900">{day.short}</span>
+                    <span className="ml-1.5 text-xs text-zinc-600">
+                      {fecha.getDate()} {fecha.toLocaleString('es-CR', { month: 'short' })}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
 
             <div className="relative grid grid-cols-[64px_repeat(7,1fr)]">
@@ -368,23 +437,29 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
                 const dayShifts = labShifts.filter((s) => s.dayIndex === day.index);
                 return (
                   <div key={day.index} className="relative border-r border-zinc-100 last:border-r-0">
-                    {HOURS.map((hour) => (
-                      <button
-                        key={hour}
-                        type="button"
-                        onClick={() =>
-                          openDrawer({
-                            dayIndex: day.index,
-                            startHour: hour,
-                            endHour: Math.min(hour + 2, 20),
-                            shiftId: null,
-                          })
-                        }
-                        style={{ height: HOUR_HEIGHT }}
-                        aria-label={`Asignar turno ${day.full} ${formatHour(hour)}`}
-                        className="block w-full border-b border-zinc-100 transition-colors hover:bg-zinc-50"
-                      />
-                    ))}
+                    {HOURS.map((hour) => {
+                      const pasado = esFechaPasada(day.index, hour, semanaBase);
+                      return (
+                        <button
+                          key={hour}
+                          type="button"
+                          disabled={pasado}
+                          onClick={() =>
+                            openDrawer({
+                              dayIndex: day.index,
+                              startHour: hour,
+                              endHour: Math.min(hour + 2, 20),
+                              shiftId: null,
+                            })
+                          }
+                          style={{ height: HOUR_HEIGHT }}
+                          aria-label={`Asignar turno ${day.full} ${formatHour(hour)}`}
+                          className={`block w-full border-b border-zinc-100 transition-colors ${
+                            pasado ? 'cursor-not-allowed bg-zinc-50/60' : 'hover:bg-zinc-50'
+                          }`}
+                        />
+                      );
+                    })}
 
                     {dayShifts.map((shift) => {
                       const top = (shift.startHour - 7) * HOUR_HEIGHT + 3;
@@ -433,16 +508,22 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
                               {formatHour(shift.startHour)}–{formatHour(shift.endHour)}
                             </p>
                             <p
-                              className={`mt-0.5 flex items-center gap-1 truncate text-sm font-medium ${
-                                isUncovered ? 'text-rose-900' : 'text-zinc-900'
-                              }`}
+                            className={`mt-0.5 flex items-center gap-1 truncate text-sm font-medium ${
+                              isUncovered ? 'text-rose-900' : 'text-zinc-900'
+                            }`}
                             >
                               {isUncovered && (
-                                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-700" aria-hidden="true" />
-                              )}
-                              <span className="truncate">
-                                {isUncovered ? 'Sin cubrir' : shift.assistantName}
-                              </span>
+                                <AlertCircle
+                                className="h-3.5 w-3.5 shrink-0 text-rose-700"
+                                aria-hidden="true"
+                                />
+                                )}
+                                <span className="truncate">
+                                  {isUncovered ? 'Sin cubrir' : shift.assistantName}
+                                </span>
+                            </p>
+                            <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-500">
+                              {labs.find((l) => l.id === shift.labId)?.code ?? shift.labId}
                             </p>
                           </div>
                           {shift.acceptedOutsideAvailability && (
@@ -507,7 +588,7 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
                   >
                     {DAYS_OF_WEEK.map((d) => (
                       <option key={d.index} value={d.index}>
-                        {d.short} {d.date}
+                        {d.short} {fechaDeCelda(d.index, semanaBase).getDate()}
                       </option>
                     ))}
                   </select>
@@ -565,6 +646,20 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
                   const exceedsCap =
                     duration > 0 && asist.assignedHoursThisWeek + duration > asist.weeklyCapHours;
                   const inactive = asist.status !== 'Activo';
+                  const disponible = estaDisponible(
+                    asist.disponibilidad,
+                    dayIndex,
+                    startHour,
+                    endHour,
+                  );
+                  const conflicto = labShifts.some(
+                    (s) =>
+                      s.id !== targetShiftId &&
+                      s.assistantId === asist.id &&
+                      s.dayIndex === dayIndex &&
+                      s.startHour < endHour &&
+                      s.endHour > startHour,
+                  );
 
                   let statusLabel = 'Disponible';
                   let statusTone = 'text-emerald-700';
@@ -573,7 +668,7 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
                     statusLabel = 'Inactivo';
                     statusTone = 'text-zinc-600';
                     StatusIcon = XCircle;
-                  } else if (hasConflictOnSlot) {
+                  } else if (conflicto) {
                     statusLabel = 'Traslape';
                     statusTone = 'text-rose-700';
                     StatusIcon = XCircle;
@@ -581,7 +676,7 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
                     statusLabel = 'Supera tope';
                     statusTone = 'text-rose-700';
                     StatusIcon = XCircle;
-                  } else if (!availableForSlot) {
+                  } else if (!disponible) {
                     statusLabel = 'Fuera de disp.';
                     statusTone = 'text-amber-800';
                     StatusIcon = Clock;
@@ -607,7 +702,8 @@ export function AssignShiftView({ onToast }: AssignShiftViewProps) {
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium text-zinc-900">{asist.name}</p>
                           <p className="mt-0.5 font-mono text-xs text-zinc-600 tabular-nums">
-                            {asist.assignedHoursThisWeek} / {asist.weeklyCapHours} h · Cat. {asist.category}
+                            {asist.assignedHoursThisWeek} / {asist.weeklyCapHours} h · Cat.{' '}
+                            {asist.category}
                           </p>
                         </div>
                         <span

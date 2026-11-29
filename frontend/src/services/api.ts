@@ -1,7 +1,16 @@
 const API_BASE = (import.meta as any).env?.VITE_API_BASE ?? 'http://localhost:8000';
 
-export interface Laboratorio { id: string; code: string; name: string; campus: string; }
-export interface BloqueDisponibilidad { dia: number; inicio: string; fin: string; }
+export interface Laboratorio {
+  id: string;
+  code: string;
+  name: string;
+  campus: string;
+}
+export interface BloqueDisponibilidad {
+  dia: number;
+  inicio: string;
+  fin: string;
+}
 export interface AsistenteAPI {
   id: string;
   name: string;
@@ -17,10 +26,35 @@ export interface TurnoAPI {
   laboratorio_id: string;
   asistente_id: string | null;
   asistente_nombre: string;
-  fecha: string;       // YYYY-MM-DD
-  hora_inicio: string; // HH:MM
-  hora_fin: string;    // HH:MM
+  fecha: string;
+  hora_inicio: string;
+  hora_fin: string;
   aceptado_fuera_de_disponibilidad: boolean;
+}
+export interface MaquinaAPI {
+  id: string;
+  code: string;
+  zone: string;
+  laboratorio_id: string;
+  status: 'Disponible' | 'Ocupada' | 'Fuera de servicio';
+}
+export interface ComprobanteReserva {
+  idReserva: string;
+  maquina: string;
+  inicio: string;
+  fin: string;
+  mensaje: string;
+}
+export interface ReservaActivaAPI {
+  id: string;
+  maquina_id: string;
+  inicio: string;
+  fin: string;
+}
+export interface ResumenSemanaEstudiante {
+  activas: ReservaActivaAPI[];
+  minutos_usados: number;
+  horas_usadas: number;
 }
 
 async function getJSON<T>(url: string): Promise<T> {
@@ -40,7 +74,7 @@ export const api = {
   turnos: (laboratorio_id: string, desde: string, hasta: string) =>
     getJSON<TurnoAPI[]>(
       `${API_BASE}/api/turnos?laboratorio_id=${encodeURIComponent(laboratorio_id)}` +
-        `&desde=${desde}&hasta=${hasta}`,
+        `&desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}`,
     ),
 
   asignarTurno: async (payload: {
@@ -62,7 +96,43 @@ export const api = {
   },
 };
 
-// Helper para saber si un asistente cubre una franja según su disponibilidad
+export const apiReservas = {
+  maquinas: () => getJSON<MaquinaAPI[]>(`${API_BASE}/api/maquinas`),
+
+  zonas: () => getJSON<string[]>(`${API_BASE}/api/zonas`),
+
+  laboratorios: () => getJSON<Laboratorio[]>(`${API_BASE}/api/laboratorios`),
+
+  hayTurnoEnFranja: (laboratorio_id: string, inicio: string, fin: string) =>
+    getJSON<{ abierto: boolean }>(
+      `${API_BASE}/api/turnos/franja?laboratorio_id=${encodeURIComponent(laboratorio_id)}` +
+        `&inicio=${encodeURIComponent(inicio)}&fin=${encodeURIComponent(fin)}`,
+    ),
+
+  resumenSemana: (estudiante_id: string, fecha: string) =>
+    getJSON<ResumenSemanaEstudiante>(
+      `${API_BASE}/api/reservas/estudiante/${encodeURIComponent(estudiante_id)}/semana` +
+        `?fecha=${encodeURIComponent(fecha)}`,
+    ),
+
+  reservar: async (payload: {
+    estudiante_id: string;
+    laboratorio_id: string;
+    maquina_id: string;
+    inicio: string;
+    fin: string;
+  }): Promise<ComprobanteReserva> => {
+    const res = await fetch(`${API_BASE}/api/reservar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (data.status === 'error') throw new Error(data.mensaje);
+    return data.data as ComprobanteReserva;
+  },
+};
+
 export function estaDisponible(
   disponibilidad: BloqueDisponibilidad[],
   dayIndex: number,

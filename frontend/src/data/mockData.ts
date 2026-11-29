@@ -71,13 +71,6 @@ export interface RateRule {
   note: string;
 }
 
-export const LABORATORIES: Laboratory[] = [
-  { id: 'lab-01', code: 'LAB-01', name: 'Lab. Ada Lovelace', campus: 'Campus Central Cartago', machineCount: 20, coordinatorName: 'Ing. Randall Campos' },
-  { id: 'lab-02', code: 'LAB-02', name: 'Lab. Alan Turing', campus: 'Campus Central Cartago', machineCount: 18, coordinatorName: 'M.Sc. Mariana Quesada' },
-  { id: 'lab-03', code: 'LAB-03', name: 'Lab. Grace Hopper', campus: 'Campus Tecnológico Local San José', machineCount: 16, coordinatorName: 'Ing. Esteban Mora' },
-  { id: 'lab-04', code: 'LAB-04', name: 'Lab. Donald Knuth', campus: 'Campus Tecnológico Local San José', machineCount: 14, coordinatorName: 'Ing. Valeria Rojas' },
-];
-
 export const DAYS_OF_WEEK = [
   { index: 0, short: 'Lun', full: 'Lunes', date: '' },
   { index: 1, short: 'Mar', full: 'Martes', date: '' },
@@ -110,21 +103,6 @@ export const INITIAL_SHIFTS: Shift[] = [
   { id: 'sh-11', labId: 'lab-02', dayIndex: 2, dateLabel: '21 Oct', startHour: 14, endHour: 16, assistantId: 'asist-04', assistantName: 'Andrés Cordero', assistantCategory: 'Especial', status: 'Asignado' },
   { id: 'sh-12', labId: 'lab-02', dayIndex: 3, dateLabel: '22 Oct', startHour: 15, endHour: 18, assistantId: null, assistantName: null, status: 'Sin cubrir' },
   { id: 'sh-13', labId: 'lab-03', dayIndex: 1, dateLabel: '20 Oct', startHour: 13, endHour: 16, assistantId: 'asist-02', assistantName: 'Diego Fallas', assistantCategory: 'Cat. B', status: 'Asignado' },
-];
-
-export const MACHINES: Machine[] = [
-  { id: 'm-01', code: 'PC-01', labId: 'lab-01', zone: 'Fila A', specs: 'Ubuntu 24.04 · 32 GB RAM', status: 'Disponible' },
-  { id: 'm-02', code: 'PC-02', labId: 'lab-01', zone: 'Fila A', specs: 'Ubuntu 24.04 · 32 GB RAM', status: 'Ocupada', detail: 'Reservada 09:00–11:00' },
-  { id: 'm-03', code: 'PC-03', labId: 'lab-01', zone: 'Fila A', specs: 'Ubuntu 24.04 · 32 GB RAM', status: 'Disponible' },
-  { id: 'm-04', code: 'PC-04', labId: 'lab-01', zone: 'Fila A', specs: 'Ubuntu 24.04 · 32 GB RAM', status: 'Disponible' },
-  { id: 'm-05', code: 'PC-05', labId: 'lab-01', zone: 'Fila B', specs: 'Dual Boot · GPU RTX 4060', status: 'Fuera de servicio', detail: 'Falla de fuente reportada' },
-  { id: 'm-06', code: 'PC-06', labId: 'lab-01', zone: 'Fila B', specs: 'Dual Boot · GPU RTX 4060', status: 'Disponible' },
-  { id: 'm-07', code: 'PC-07', labId: 'lab-01', zone: 'Fila B', specs: 'Dual Boot · GPU RTX 4060', status: 'Ocupada', detail: 'Reservada 09:00–10:30' },
-  { id: 'm-08', code: 'PC-08', labId: 'lab-01', zone: 'Fila B', specs: 'Dual Boot · GPU RTX 4060', status: 'Disponible' },
-  { id: 'm-09', code: 'PC-09', labId: 'lab-01', zone: 'Fila C', specs: 'Windows 11 / WSL2 · 16 GB', status: 'Disponible' },
-  { id: 'm-10', code: 'PC-10', labId: 'lab-01', zone: 'Fila C', specs: 'Windows 11 / WSL2 · 16 GB', status: 'Ocupada', detail: 'Reservada 08:30–10:30' },
-  { id: 'm-11', code: 'PC-11', labId: 'lab-01', zone: 'Fila C', specs: 'Windows 11 / WSL2 · 16 GB', status: 'Disponible' },
-  { id: 'm-12', code: 'PC-12', labId: 'lab-01', zone: 'Fila C', specs: 'Windows 11 / WSL2 · 16 GB', status: 'Fuera de servicio', detail: 'Mantenimiento preventivo' },
 ];
 
 export const ACTIVE_RATES: RateRule[] = [

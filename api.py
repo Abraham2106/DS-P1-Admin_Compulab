@@ -26,6 +26,21 @@ from src.horario import (
     HORA_COSTA_RICA as HORA_CR_TURNO,
 )
 
+import io
+from decimal import Decimal
+from fastapi.responses import StreamingResponse
+
+from src.app.cerrarMes import (
+    CierreFacade,
+    ErrorCierre,
+    Marca,
+    RepositorioMarcas,
+    RepositorioAsistentes as RepositorioAsistentesCierre,
+    RepositorioTarifas,
+    RepositorioCierres,
+    Reloj as RelojCierre,
+)
+
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
@@ -203,6 +218,96 @@ def _turno_to_dict(t: Turno) -> dict:
         "aceptado_fuera_de_disponibilidad": bool(t.aceptacion),
     }
 
+# Mocks del caso de uso de Cerrar el mes
+
+class RelojCierreMock:
+    def ahora(self):
+        # Se simula que "hoy" es 1 de diciembre de 2026 (cierra noviembre)
+        # En producción, el reloj se reemplaza por el del sistema
+        return datetime(2026, 12, 1, 0, 0, tzinfo=HORA_CR_TURNO)
+
+class RepositorioMarcasMock:
+    def __init__(self):
+        self._marcas = [
+            Marca(
+                asistente_id="asist-01",
+                inicioTurno=datetime(2026, 11, 3, 8, 0, tzinfo=HORA_CR_TURNO),
+                entrada=datetime(2026, 11, 3, 8, 0, tzinfo=HORA_CR_TURNO),
+                salida=datetime(2026, 11, 3, 11, 0, tzinfo=HORA_CR_TURNO),
+            ),
+            Marca(
+                asistente_id="asist-01",
+                inicioTurno=datetime(2026, 11, 4, 14, 0, tzinfo=HORA_CR_TURNO),
+                entrada=datetime(2026, 11, 4, 14, 0, tzinfo=HORA_CR_TURNO),
+                salida=datetime(2026, 11, 4, 17, 0, tzinfo=HORA_CR_TURNO),
+            ),
+            Marca(
+                asistente_id="asist-02",
+                inicioTurno=datetime(2026, 11, 7, 9, 0, tzinfo=HORA_CR_TURNO),
+                entrada=datetime(2026, 11, 7, 9, 0, tzinfo=HORA_CR_TURNO),
+                salida=datetime(2026, 11, 7, 12, 0, tzinfo=HORA_CR_TURNO),
+            ),
+            Marca(
+                asistente_id="asist-02",
+                inicioTurno=datetime(2026, 11, 10, 18, 0, tzinfo=HORA_CR_TURNO),
+                entrada=datetime(2026, 11, 10, 18, 0, tzinfo=HORA_CR_TURNO),
+                salida=datetime(2026, 11, 10, 20, 0, tzinfo=HORA_CR_TURNO),
+            ),
+        ]
+
+    def periodo(self, desde, hasta):
+        return [
+            m for m in self._marcas
+            if desde <= m.entrada < hasta
+        ]
+
+class RepositorioAsistentesCierreMock:
+    def __init__(self, repo_asistentes):
+        self._repo = repo_asistentes
+
+    def obtener(self, asistente_id, fecha):
+        return self._repo.obtener(asistente_id, fecha)
+
+
+class RepositorioTarifasMock:
+    def __init__(self):
+        self._tarifas = {
+            "asist-01": Decimal("2450"),
+            "asist-02": Decimal("2800"),
+        }
+
+    def tarifaPorHora(self, asistente_id, fecha):
+        return self._tarifas.get(asistente_id, Decimal("2450"))
+
+    def extras(self, fecha):
+        # Se agrega un 25% de recargo
+        return Decimal("0.25")
+
+
+class RepositorioCierresMock:
+    def __init__(self):
+        self._cerrados = {}
+
+    def mesCerrado(self, mes):
+        return mes in self._cerrados
+
+    def guardar(self, mes, resultado):
+        self._cerrados[mes] = resultado
+
+
+reloj_cierre = RelojCierreMock()
+repo_marcas = RepositorioMarcasMock()
+repo_asistentes_cierre = RepositorioAsistentesCierreMock(repo_asistentes)
+repo_tarifas = RepositorioTarifasMock()
+repo_cierres = RepositorioCierresMock()
+
+cierre_facade = CierreFacade(
+    marcas=repo_marcas,
+    asistentes=repo_asistentes_cierre,
+    tarifas=repo_tarifas,
+    cierres=repo_cierres,
+    reloj=reloj_cierre,
+)
 
 # Endpoints del CU de Reservar una máquina
 
@@ -339,6 +444,89 @@ def asignar_turno(req: AsignarTurnoRequest):
     except Exception as e:
         return {"status": "error", "mensaje": f"Error inesperado: {e}"}
 
+
+# Endpoints del CU de Cerrar el mes
+
+@app.get("/api/cierre/periodo")
+def obtener_periodo():
+    """Se devuelve el mes que se cerraría si se ejecuta ahora mismo."""
+    desde, hasta = cierre_facade.periodoACerrar()
+    mes = desde.strftime("%Y-%m")
+    ya_cerrado = repo_cierres.mesCerrado(mes)
+    return {
+        "mes": mes,
+        "ya_cerrado": ya_cerrado,
+        "desde": desde.strftime("%Y-%m-%d"),
+        "hasta": hasta.strftime("%Y-%m-%d"),
+    }
+
+
+@app.get("/api/cierre/preview")
+def preview_cierre():
+    """Se calcula el cierre sin guardarlo, para poder mostrar la tabla antes de confirmar)."""
+    try:
+        desde, hasta = cierre_facade.periodoACerrar()
+        mes = desde.strftime("%Y-%m")
+        if repo_cierres.mesCerrado(mes):
+            return {"status": "error", "mensaje": f"El mes {mes} ya fue cerrado."}
+        pagos = cierre_facade.consolidarPagos(desde, hasta)
+        resultado = cierre_facade.generarResultado(mes, pagos)
+        return {
+            "status": "ok",
+            "data": {
+                "mes": resultado["mes"],
+                "pagos": [
+                    {
+                        "asistente_id": p["asistente_id"],
+                        "horasPagadas": str(p["horasPagadas"]),
+                        "horasSinPaga": str(p["horasSinPaga"]),
+                        "monto": str(p["monto"]),
+                    }
+                    for p in resultado["pagos"]
+                ],
+                "total": str(resultado["total"]),
+                "horasSinPaga": [p["asistente_id"] for p in resultado["horasSinPaga"]],
+            },
+        }
+    except ErrorCierre as e:
+        return {"status": "error", "mensaje": str(e)}
+    except Exception as e:
+        return {"status": "error", "mensaje": f"Error inesperado: {e}"}
+
+
+@app.post("/api/cierre/ejecutar")
+def ejecutar_cierre():
+    """Se ejecuta el cierre definitivo. Guardando el resultado y retornando el CSV."""
+    try:
+        resultado = cierre_facade.cerrar()
+        return {
+            "status": "ok",
+            "data": {
+                "mes": resultado["mes"],
+                "total": str(resultado["total"]),
+                "archivo": resultado["archivo"],
+            },
+        }
+    except ErrorCierre as e:
+        return {"status": "error", "mensaje": str(e)}
+    except Exception as e:
+        return {"status": "error", "mensaje": f"Error inesperado: {e}"}
+
+
+@app.get("/api/cierre/descargar/{mes}")
+def descargar_csv(mes: str):
+    """Se retorna el CSV del cierre de un mes ya cerrado."""
+    if not repo_cierres.mesCerrado(mes):
+        return {"status": "error", "mensaje": f"El mes {mes} no ha sido cerrado."}
+    resultado = repo_cierres._cerrados[mes]
+    contenido = resultado["archivo"]["contenido"]
+    buffer = io.BytesIO(contenido.encode("utf-8"))
+    buffer.seek(0)
+    return StreamingResponse(
+        buffer,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{resultado["archivo"]["nombre"]}"'},
+    )
 
 if __name__ == "__main__":
     import uvicorn

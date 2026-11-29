@@ -46,23 +46,6 @@ export interface Machine {
   detail?: string;
 }
 
-export interface AssistantSettlement {
-  id: string;
-  assistantId: string;
-  name: string;
-  category: 'A' | 'B' | 'Especial';
-  status: 'Activo' | 'Dado de baja';
-  weeklyCap: number;
-  workedHours: number;
-  regularHours: number;
-  extraHours: number;
-  paidHours: number;
-  unpaidHours: number;
-  baseRate: number;
-  amountToPay: number;
-  incidence?: string;
-}
-
 export interface RateRule {
   category: 'A' | 'B' | 'Especial';
   hourlyRate: number;
@@ -103,24 +86,4 @@ export const INITIAL_SHIFTS: Shift[] = [
   { id: 'sh-11', labId: 'lab-02', dayIndex: 2, dateLabel: '21 Oct', startHour: 14, endHour: 16, assistantId: 'asist-04', assistantName: 'Andrés Cordero', assistantCategory: 'Especial', status: 'Asignado' },
   { id: 'sh-12', labId: 'lab-02', dayIndex: 3, dateLabel: '22 Oct', startHour: 15, endHour: 18, assistantId: null, assistantName: null, status: 'Sin cubrir' },
   { id: 'sh-13', labId: 'lab-03', dayIndex: 1, dateLabel: '20 Oct', startHour: 13, endHour: 16, assistantId: 'asist-02', assistantName: 'Diego Fallas', assistantCategory: 'Cat. B', status: 'Asignado' },
-];
-
-export const ACTIVE_RATES: RateRule[] = [
-  { category: 'A', hourlyRate: 2450, surchargePercent: 25, effectiveFrom: '01/08/2026', note: 'Asistencia regular · Recargo aplica a turnos >= 18:00 o fin de semana (una sola vez)' },
-  { category: 'B', hourlyRate: 2800, surchargePercent: 25, effectiveFrom: '01/08/2026', note: 'Asistencia avanzada · Vigente desde inicio II Semestre 2026' },
-  { category: 'Especial', hourlyRate: 3350, surchargePercent: 25, effectiveFrom: '15/10/2026', note: 'Actualizada a mitad de mes · Se aplica tarifa vigente en la fecha de cada turno' },
-];
-
-export const MONTHLY_SETTLEMENTS_OCT: AssistantSettlement[] = [
-  { id: 'liq-1', assistantId: 'AS-2023104821', name: 'Sofía Méndez Vargas', category: 'A', status: 'Activo', weeklyCap: 12, workedHours: 44, regularHours: 38, extraHours: 6, paidHours: 44, unpaidHours: 0, baseRate: 2450, amountToPay: 111475.0 },
-  { id: 'liq-2', assistantId: 'AS-2022189402', name: 'Diego Fallas Ureña', category: 'B', status: 'Activo', weeklyCap: 10, workedHours: 42.5, regularHours: 28, extraHours: 12, paidHours: 40, unpaidHours: 2.5, baseRate: 2800, amountToPay: 120400.0, incidence: '2.5 h exceden tope semanal' },
-  { id: 'liq-3', assistantId: 'AS-2024091533', name: 'Camila Navarro Solís', category: 'A', status: 'Activo', weeklyCap: 12, workedHours: 39, regularHours: 35, extraHours: 4, paidHours: 39, unpaidHours: 0, baseRate: 2450, amountToPay: 98000.0, incidence: 'Marca incompleta (18 Oct sin salida)' },
-  { id: 'liq-4', assistantId: 'AS-2022044190', name: 'Andrés Cordero Chavarría', category: 'Especial', status: 'Activo', weeklyCap: 16, workedHours: 59, regularHours: 46, extraHours: 12, paidHours: 58, unpaidHours: 1, baseRate: 3350, amountToPay: 204350.0, incidence: '1.0 h sin paga · Cambio de tarifa 15 Oct' },
-  { id: 'liq-5', assistantId: 'AS-2023112098', name: 'Lucía Brenes Alpízar', category: 'B', status: 'Dado de baja', weeklyCap: 10, workedHours: 18, regularHours: 18, extraHours: 0, paidHours: 18, unpaidHours: 0, baseRate: 2800, amountToPay: 50400.0, incidence: 'Baja el 14 Oct · Horas previas liquidadas' },
-];
-
-export const MONTHLY_SETTLEMENTS_SEP: AssistantSettlement[] = [
-  { id: 'liq-s1', assistantId: 'AS-2023104821', name: 'Sofía Méndez Vargas', category: 'A', status: 'Activo', weeklyCap: 12, workedHours: 46, regularHours: 42, extraHours: 4, paidHours: 46, unpaidHours: 0, baseRate: 2450, amountToPay: 115150.0 },
-  { id: 'liq-s2', assistantId: 'AS-2022189402', name: 'Diego Fallas Ureña', category: 'B', status: 'Activo', weeklyCap: 10, workedHours: 38, regularHours: 30, extraHours: 8, paidHours: 38, unpaidHours: 0, baseRate: 2800, amountToPay: 112000.0 },
-  { id: 'liq-s3', assistantId: 'AS-2022044190', name: 'Andrés Cordero Chavarría', category: 'Especial', status: 'Activo', weeklyCap: 16, workedHours: 60, regularHours: 50, extraHours: 10, paidHours: 60, unpaidHours: 0, baseRate: 3200, amountToPay: 200000.0 },
 ];

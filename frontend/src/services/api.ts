@@ -147,3 +147,46 @@ export function estaDisponible(
   }
   return false;
 }
+
+export interface PagoCierre {
+  asistente_id: string;
+  horasPagadas: string;
+  horasSinPaga: string;
+  monto: string;
+}
+
+export interface PreviewCierre {
+  mes: string;
+  pagos: PagoCierre[];
+  total: string;
+  horasSinPaga: string[];
+}
+
+export interface ResultadoCierre {
+  mes: string;
+  total: string;
+  archivo: { nombre: string; contenido: string };
+}
+
+export const apiCierre = {
+  periodo: () =>
+    getJSON<{ mes: string; ya_cerrado: boolean; desde: string; hasta: string }>(
+      `${API_BASE}/api/cierre/periodo`,
+    ),
+
+  preview: async (): Promise<PreviewCierre> => {
+    const res = await fetch(`${API_BASE}/api/cierre/preview`);
+    const data = await res.json();
+    if (data.status === 'error') throw new Error(data.mensaje);
+    return data.data as PreviewCierre;
+  },
+
+  ejecutar: async (): Promise<ResultadoCierre> => {
+    const res = await fetch(`${API_BASE}/api/cierre/ejecutar`, { method: 'POST' });
+    const data = await res.json();
+    if (data.status === 'error') throw new Error(data.mensaje);
+    return data.data as ResultadoCierre;
+  },
+
+  descargarCsv: (mes: string) => `${API_BASE}/api/cierre/descargar/${encodeURIComponent(mes)}`,
+};

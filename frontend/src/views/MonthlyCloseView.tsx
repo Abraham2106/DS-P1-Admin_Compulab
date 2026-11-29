@@ -1,10 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Lock, Download, AlertTriangle } from 'lucide-react';
-import {
-  AssistantSettlement,
-  MONTHLY_SETTLEMENTS_OCT,
-  MONTHLY_SETTLEMENTS_SEP,
-} from '../data/mockData';
+import { apiCierre, PreviewCierre, PagoCierre } from '../services/api';
 import { ToastMessage } from '../components/ui/Toast';
 import { Button } from '../components/ui/Button';
 import { Alert } from '../components/ui/Alert';
@@ -14,8 +10,6 @@ interface MonthlyCloseViewProps {
   onToast: (toast: Omit<ToastMessage, 'id'>) => void;
 }
 
-type PeriodKey = '2026-10' | '2026-09' | '2026-11';
-
 function formatCRC(value: number) {
   return `₡${value.toLocaleString('es-CR', {
     minimumFractionDigits: 2,
@@ -24,55 +18,75 @@ function formatCRC(value: number) {
 }
 
 export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
-  const [period, setPeriod] = useState<PeriodKey>('2026-10');
-  const [octClosed, setOctClosed] = useState(false);
+  const [period, setPeriod] = useState<string>('');
+  const [periodLabel, setPeriodLabel] = useState<string>('Cargando…');
+  const [yaCerrado, setYaCerrado] = useState(false);
+  const [preview, setPreview] = useState<PreviewCierre | null>(null);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+  const [cargando, setCargando] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const periodStatus: 'open' | 'closed' | 'in-progress' =
-    period === '2026-09'
-      ? 'closed'
-      : period === '2026-11'
-        ? 'in-progress'
-        : octClosed
-          ? 'closed'
-          : 'open';
+  // Se carga el período que se va a cerrar
+  useEffect(() => {
+    (async () => {
+      try {
+        const p = await apiCierre.periodo();
+        setPeriod(p.mes);
+        setYaCerrado(p.ya_cerrado);
+        const [anio, mesNum] = p.mes.split('-');
+        const meses = [
+          'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+          'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+        ];
+        setPeriodLabel(`${meses[Number(mesNum) - 1]} ${anio}`);
+      } catch (e) {
+        setErrorMsg((e as Error).message);
+      } finally {
+        setCargando(false);
+      }
+    })();
+  }, []);
 
-  const periodLabel =
-    period === '2026-10'
-      ? 'Octubre 2026'
-      : period === '2026-09'
-        ? 'Septiembre 2026'
-        : 'Noviembre 2026';
+  // Se carga la preview, para el cálculo sin guardar
+  useEffect(() => {
+    if (!period || yaCerrado) return;
+    (async () => {
+      try {
+        const p = await apiCierre.preview();
+        setPreview(p);
+      } catch (e) {
+        setErrorMsg((e as Error).message);
+      }
+    })();
+  }, [period, yaCerrado]);
 
-  const rows: AssistantSettlement[] =
-    period === '2026-10'
-      ? MONTHLY_SETTLEMENTS_OCT
-      : period === '2026-09'
-        ? MONTHLY_SETTLEMENTS_SEP
-        : [];
-
+  const rows: PagoCierre[] = preview?.pagos ?? [];
 
   const totals = useMemo(() => {
-    return rows.reduce(
-      (acc, r) => ({
-        paid: acc.paid + r.paidHours,
-        unpaid: acc.unpaid + r.unpaidHours,
-        amount: acc.amount + r.amountToPay,
-      }),
-      { paid: 0, unpaid: 0, amount: 0 },
-    );
-  }, [rows]);
+    const pagos = preview?.pagos ?? [];
+    const paid = pagos.reduce((acc, p) => acc + Number(p.horasPagadas), 0);
+    const unpaid = pagos.reduce((acc, p) => acc + Number(p.horasSinPaga), 0);
+    const amount = pagos.reduce((acc, p) => acc + Number(p.monto), 0);
+    return { paid, unpaid, amount };
+  }, [preview]);
 
-  const handleExecuteClose = () => {
+  const handleExecuteClose = async () => {
     setConfirmModalOpen(false);
-    setOctClosed(true);
-    onToast({
-      title: `Cierre de ${periodLabel} completado`,
-      description: 'CSV generado para Becas y enviado a Planilla.',
-    });
+    try {
+      const res = await apiCierre.ejecutar();
+      setYaCerrado(true);
+      onToast({
+        title: `Cierre de ${periodLabel} completado`,
+        description: `CSV generado: ${res.archivo.nombre}`,
+      });
+    } catch (e) {
+      onToast({ title: 'Error al cerrar', description: (e as Error).message });
+    }
   };
 
   const handleDownloadCsv = () => {
+    if (!period) return;
+    window.open(apiCierre.descargarCsv(period), '_blank');
     onToast({
       title: `becas_${period}.csv descargado`,
       description: 'Archivo listo para la Oficina de Becas.',
@@ -91,43 +105,23 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <select
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as PeriodKey)}
-            aria-label="Seleccionar período mensual"
-            className="min-h-[44px] rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-900"
-          >
-            <option value="2026-10">
-              Octubre 2026 {octClosed ? '· Cerrado' : '· Abierto'}
-            </option>
-            <option value="2026-09">Septiembre 2026 · Cerrado</option>
-            <option value="2026-11">Noviembre 2026 · En curso</option>
-          </select>
+          <span className="inline-flex min-h-[44px] items-center rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-900">
+            {periodLabel} {yaCerrado ? '· Cerrado' : '· Abierto'}
+          </span>
 
-
-          <Button disabled={periodStatus !== 'open'} onClick={() => setConfirmModalOpen(true)}>
+          <Button disabled={yaCerrado || !period || cargando} onClick={() => setConfirmModalOpen(true)}>
             <Lock className="h-4 w-4" aria-hidden="true" />
-            {periodStatus === 'closed' ? 'Mes cerrado' : 'Cerrar mes'}
+            {yaCerrado ? 'Mes cerrado' : 'Cerrar mes'}
           </Button>
         </div>
       </div>
 
-      {periodStatus === 'in-progress' ? (
-        <div className="rounded-xl border border-dashed border-zinc-300 bg-white px-6 py-16 text-center">
-          <p className="text-base font-semibold text-zinc-900">Noviembre 2026 sigue en curso</p>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-zinc-600">
-            El cierre definitivo estará habilitado a partir del 1 de diciembre de 2026. Mientras
-            tanto, puede revisar octubre o consultar septiembre.
-          </p>
-          <div className="mt-5">
-            <Button variant="secondary" onClick={() => setPeriod('2026-10')}>
-              Ir a Octubre 2026
-            </Button>
-          </div>
-        </div>
-      ) : (
+      {cargando && <p className="text-sm text-zinc-600">Cargando cierre…</p>}
+      {errorMsg && <Alert variant="error">{errorMsg}</Alert>}
+
+      {!cargando && (
         <>
-          {periodStatus === 'closed' ? (
+          {yaCerrado ? (
             <Alert
               variant="success"
               action={
@@ -149,23 +143,25 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
           ) : (
             <Alert variant="warning">
               <span>
-                Se detectó <strong>1 marca incompleta</strong> (sin salida) y{' '}
-                <strong>{totals.unpaid} h sin paga</strong> por tope semanal. El cierre puede
-                continuar y se notificará a Soporte.
+                {totals.unpaid > 0 ? (
+                  <>
+                    Se detectaron <strong>{totals.unpaid.toFixed(2)} h sin paga</strong> por tope
+                    semanal. El cierre puede continuar y se notificará a Soporte.
+                  </>
+                ) : (
+                  <>No se detectaron incidencias. El cierre puede ejecutarse.</>
+                )}
               </span>
             </Alert>
           )}
 
-          {/* Desktop Table: Tufte high Data-Ink Ratio, sticky header, sortable columns */}
+          {/* Tabla escritorio */}
           <div className="hidden overflow-hidden rounded-xl border border-zinc-200 bg-white md:block">
             <div className="max-h-[460px] overflow-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead className="sticky top-0 z-10 border-b border-zinc-200 bg-white text-xs font-semibold text-zinc-600">
                   <tr>
                     <th className="px-5 py-3.5">Asistente</th>
-                    <th className="px-3 py-3.5">Cat.</th>
-                    <th className="px-3 py-3.5 text-right">Trabajadas</th>
-                    <th className="px-3 py-3.5 text-right">Extra</th>
                     <th className="px-3 py-3.5 text-right">Pagadas</th>
                     <th className="px-3 py-3.5 text-right">Sin paga</th>
                     <th className="px-4 py-3.5 text-right">Monto</th>
@@ -173,106 +169,101 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
-                  {rows.map((row) => (
-                    <tr key={row.id} className="hover:bg-zinc-50/70">
-                      <td className="px-5 py-3.5">
-                        <span className="font-medium text-zinc-900">{row.name}</span>
-                        {row.status === 'Dado de baja' && (
-                          <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">
-                            Baja
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3.5 text-zinc-700">{row.category}</td>
-                      <td className="px-3 py-3.5 text-right font-mono text-zinc-800 tabular-nums">
-                        {row.workedHours} h
-                      </td>
-                      <td className="px-3 py-3.5 text-right font-mono text-zinc-600 tabular-nums">
-                        {row.extraHours > 0 ? `${row.extraHours} h` : '—'}
-                      </td>
-                      <td className="px-3 py-3.5 text-right font-mono font-medium text-zinc-900 tabular-nums">
-                        {row.paidHours} h
-                      </td>
-                      <td
-                        className={`px-3 py-3.5 text-right font-mono tabular-nums ${
-                          row.unpaidHours > 0 ? 'font-semibold text-amber-800' : 'text-zinc-500'
-                        }`}
-                      >
-                        {row.unpaidHours > 0 ? `${row.unpaidHours} h` : '—'}
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-mono font-semibold text-zinc-900 tabular-nums">
-                        {formatCRC(row.amountToPay)}
-                      </td>
-                      <td className="px-5 py-3.5 text-xs text-zinc-600">
-                        {row.incidence ? (
-                          <span className="inline-flex items-center gap-1.5 font-medium text-amber-800">
-                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            {row.incidence}
-                          </span>
-                        ) : (
-                          '—'
-                        )}
+                  {rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-6 text-center text-sm text-zinc-600">
+                        No hay pagos calculados para este período.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    rows.map((row) => (
+                      <tr key={row.asistente_id} className="hover:bg-zinc-50/70">
+                        <td className="px-5 py-3.5">
+                          <span className="font-medium text-zinc-900">{row.asistente_id}</span>
+                        </td>
+                        <td className="px-3 py-3.5 text-right font-mono font-medium text-zinc-900 tabular-nums">
+                          {row.horasPagadas} h
+                        </td>
+                        <td
+                          className={`px-3 py-3.5 text-right font-mono tabular-nums ${
+                            Number(row.horasSinPaga) > 0
+                              ? 'font-semibold text-amber-800'
+                              : 'text-zinc-500'
+                          }`}
+                        >
+                          {Number(row.horasSinPaga) > 0 ? `${row.horasSinPaga} h` : '—'}
+                        </td>
+                        <td className="px-4 py-3.5 text-right font-mono font-semibold text-zinc-900 tabular-nums">
+                          {formatCRC(Number(row.monto))}
+                        </td>
+                        <td className="px-5 py-3.5 text-xs text-zinc-600">
+                          {Number(row.horasSinPaga) > 0 ? (
+                            <span className="inline-flex items-center gap-1.5 font-medium text-amber-800">
+                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              Horas sin paga por tope semanal
+                            </span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
 
-          {/* Mobile Stacked Cards (adaptación responsiva de tablas — Guía de Componentes) */}
+          {/* Tarjetas móvil */}
           <div className="space-y-3 md:hidden">
-            {rows.map((row) => (
-              <article
-                key={row.id}
-                className="rounded-xl border border-zinc-200 bg-white p-4 text-sm"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 className="font-semibold text-zinc-900">{row.name}</h2>
-                    <p className="text-xs text-zinc-600">
-                      Cat. {row.category}
-                      {row.status === 'Dado de baja' ? ' · Baja' : ''}
-                    </p>
-                  </div>
-                  <span className="font-mono font-semibold text-zinc-900 tabular-nums">
-                    {formatCRC(row.amountToPay)}
-                  </span>
-                </div>
-                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-zinc-100 pt-3 text-xs">
-                  <div>
-                    <span className="block text-zinc-600">Trabajadas</span>
-                    <span className="font-mono font-medium text-zinc-900">{row.workedHours} h</span>
-                  </div>
-                  <div>
-                    <span className="block text-zinc-600">Pagadas</span>
-                    <span className="font-mono font-medium text-zinc-900">{row.paidHours} h</span>
-                  </div>
-                  <div>
-                    <span className="block text-zinc-600">Sin paga</span>
-                    <span
-                      className={`font-mono font-medium ${
-                        row.unpaidHours > 0 ? 'text-amber-800' : 'text-zinc-600'
-                      }`}
-                    >
-                      {row.unpaidHours > 0 ? `${row.unpaidHours} h` : '—'}
+            {rows.length === 0 ? (
+              <p className="rounded-xl border border-zinc-200 bg-white p-4 text-sm text-zinc-600">
+                No hay pagos calculados para este período.
+              </p>
+            ) : (
+              rows.map((row) => (
+                <article
+                  key={row.asistente_id}
+                  className="rounded-xl border border-zinc-200 bg-white p-4 text-sm"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="font-semibold text-zinc-900">{row.asistente_id}</h2>
+                    <span className="font-mono font-semibold text-zinc-900 tabular-nums">
+                      {formatCRC(Number(row.monto))}
                     </span>
                   </div>
-                </div>
-                {row.incidence && (
-                  <p className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-amber-800">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {row.incidence}
-                  </p>
-                )}
-              </article>
-            ))}
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-zinc-100 pt-3 text-xs">
+                    <div>
+                      <span className="block text-zinc-600">Pagadas</span>
+                      <span className="font-mono font-medium text-zinc-900">
+                        {row.horasPagadas} h
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-zinc-600">Sin paga</span>
+                      <span
+                        className={`font-mono font-medium ${
+                          Number(row.horasSinPaga) > 0 ? 'text-amber-800' : 'text-zinc-600'
+                        }`}
+                      >
+                        {Number(row.horasSinPaga) > 0 ? `${row.horasSinPaga} h` : '—'}
+                      </span>
+                    </div>
+                  </div>
+                  {Number(row.horasSinPaga) > 0 && (
+                    <p className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-amber-800">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Horas sin paga por tope semanal
+                    </p>
+                  )}
+                </article>
+              ))
+            )}
           </div>
-
         </>
       )}
 
-      {/* Confirm Irreversible Close Modal (Heurística #5) */}
+      {/* Modal de confirmación */}
       <Modal
         open={confirmModalOpen}
         title={`¿Cerrar ${periodLabel}?`}
@@ -290,7 +281,6 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
           <Button onClick={handleExecuteClose}>Confirmar cierre</Button>
         </div>
       </Modal>
-
     </div>
   );
 }

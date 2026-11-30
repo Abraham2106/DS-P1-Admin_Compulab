@@ -97,7 +97,8 @@ export const api = {
 };
 
 export const apiReservas = {
-  maquinas: () => getJSON<MaquinaAPI[]>(`${API_BASE}/api/maquinas`),
+  maquinas: (inicio?: string, fin?: string) => getJSON<MaquinaAPI[]>(`${API_BASE}/api/maquinas` +
+    (inicio && fin ? `?inicio=${encodeURIComponent(inicio)}&fin=${encodeURIComponent(fin)}` : '')),
 
   zonas: () => getJSON<string[]>(`${API_BASE}/api/zonas`),
 

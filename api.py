@@ -1,3 +1,7 @@
+# Se realizaron cambios con respecto al commit 6e9fa4f ya que su comportamiento
+# debia ser el del cierre del mes del documento: tarifa por categoria, marcas
+# incompletas informadas, y entrega a Planilla y notificacion a Soporte.
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -107,7 +111,7 @@ class RepositorioAsistentesMock:
     def __init__(self):
         self._asistentes = {
             "asist-01": Asistente(
-                id="asist-01", activo=True,
+                id="asist-01", activo=True, categoria="A",
                 tope_semanal_minutos=20 * 60,
                 laboratorios=frozenset({"lab-01", "lab-02"}),
                 disponibilidad=(
@@ -117,7 +121,7 @@ class RepositorioAsistentesMock:
                 ),
             ),
             "asist-02": Asistente(
-                id="asist-02", activo=True,
+                id="asist-02", activo=True, categoria="A",
                 tope_semanal_minutos=15 * 60,
                 laboratorios=frozenset({"lab-01"}),
                 disponibilidad=(
@@ -126,7 +130,7 @@ class RepositorioAsistentesMock:
                 ),
             ),
             "asist-03": Asistente(
-                id="asist-03", activo=True,
+                id="asist-03", activo=True, categoria="B",
                 tope_semanal_minutos=20 * 60,
                 laboratorios=frozenset({"lab-03", "lab-04"}),
                 disponibilidad=(
@@ -135,7 +139,7 @@ class RepositorioAsistentesMock:
                 ),
             ),
             "asist-04": Asistente(
-                id="asist-04", activo=False,
+                id="asist-04", activo=False, categoria="B",
                 tope_semanal_minutos=10 * 60,
                 laboratorios=frozenset({"lab-04"}),
                 disponibilidad=(BloqueDisponible(2, time(7), time(12)),),
@@ -258,7 +262,7 @@ class RepositorioMarcasMock:
     def periodo(self, desde, hasta):
         return [
             m for m in self._marcas
-            if desde <= m.entrada < hasta
+            if desde <= m.inicioTurno < hasta
         ]
 
 class RepositorioAsistentesCierreMock:
@@ -271,13 +275,11 @@ class RepositorioAsistentesCierreMock:
 
 class RepositorioTarifasMock:
     def __init__(self):
-        self._tarifas = {
-            "asist-01": Decimal("2450"),
-            "asist-02": Decimal("2800"),
-        }
+        # Tarifa por hora de cada categoría
+        self._tarifas = {"A": Decimal("2450"), "B": Decimal("2800")}
 
-    def tarifaPorHora(self, asistente_id, fecha):
-        return self._tarifas.get(asistente_id, Decimal("2450"))
+    def tarifaPorHora(self, categoria, fecha):
+        return self._tarifas.get(categoria)
 
     def extras(self, fecha):
         # Se agrega un 25% de recargo
@@ -295,6 +297,11 @@ class RepositorioCierresMock:
         self._cerrados[mes] = resultado
 
 
+class PlanillaYNotificadorMock:
+    def entregarPlanilla(self, resultado): pass
+    def notificarCierre(self, resultado): pass
+
+
 reloj_cierre = RelojCierreMock()
 repo_marcas = RepositorioMarcasMock()
 repo_asistentes_cierre = RepositorioAsistentesCierreMock(repo_asistentes)
@@ -306,6 +313,8 @@ cierre_facade = CierreFacade(
     asistentes=repo_asistentes_cierre,
     tarifas=repo_tarifas,
     cierres=repo_cierres,
+    planilla=PlanillaYNotificadorMock(),
+    notificador=PlanillaYNotificadorMock(),
     reloj=reloj_cierre,
 )
 
@@ -469,8 +478,8 @@ def preview_cierre():
         mes = desde.strftime("%Y-%m")
         if repo_cierres.mesCerrado(mes):
             return {"status": "error", "mensaje": f"El mes {mes} ya fue cerrado."}
-        pagos = cierre_facade.consolidarPagos(desde, hasta)
-        resultado = cierre_facade.generarResultado(mes, pagos)
+        pagos, incidencias = cierre_facade.consolidarPagos(desde, hasta)
+        resultado = cierre_facade.generarResultado(mes, pagos, incidencias)
         return {
             "status": "ok",
             "data": {
@@ -486,6 +495,7 @@ def preview_cierre():
                 ],
                 "total": str(resultado["total"]),
                 "horasSinPaga": [p["asistente_id"] for p in resultado["horasSinPaga"]],
+                "incidencias": resultado["incidencias"],
             },
         }
     except ErrorCierre as e:
@@ -505,6 +515,7 @@ def ejecutar_cierre():
                 "mes": resultado["mes"],
                 "total": str(resultado["total"]),
                 "archivo": resultado["archivo"],
+                "advertencias": resultado["advertencias"],
             },
         }
     except ErrorCierre as e:

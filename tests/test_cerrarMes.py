@@ -189,6 +189,19 @@ class TestCerrarMes(unittest.TestCase):
             self.caso.cerrar()
         self.assertEqual(self.datos.cierres["2026-11"]["pagos"], primero["pagos"])
 
+    def test_2b_guardado_duplicado_no_entrega_ni_notifica(self):
+        self.marca("ana", 3, 8, 10)
+        cierre_existente = {"mes": "2026-11", "pagos": []}
+        def guardar(mes, resultado):
+            self.datos.cierres[mes] = cierre_existente
+            raise ErrorCierre("El mes ya fue cerrado.")
+        self.datos.guardar = guardar
+        with self.assertRaisesRegex(ErrorCierre, "ya fue cerrado"):
+            self.caso.cerrar()
+        self.assertIs(self.datos.cierres["2026-11"], cierre_existente)
+        self.assertEqual(self.datos.entregas, [])
+        self.assertEqual(self.datos.notificaciones, [])
+
     def test_asistente_no_encontrado_no_cierra_el_mes(self):
         self.marca("ana", 3, 8, 10)
         del self.datos.asistentes["ana"]

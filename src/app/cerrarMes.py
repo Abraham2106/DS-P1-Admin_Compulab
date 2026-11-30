@@ -7,6 +7,8 @@ from collections.abc import Iterable
 from datetime import datetime, time, timedelta
 from typing import Protocol
 from decimal import ROUND_HALF_UP, Decimal
+import csv
+from io import StringIO
 
 from ..cierre import ErrorCierre, Marca
 from ..horario import HORA_COSTA_RICA, Asistente
@@ -63,16 +65,18 @@ class CierreFacade:
         return marca.inicioTurno.hour>=18 or marca.inicioTurno.weekday()>=5
     
     def generarResultado(self, mes:str, pagos: list[dict], incidencias: list[dict]=()) -> dict:
-        lineas=["asistente_id,mes,horasPagadas,monto"]
+        buffer = StringIO()
+        escritor = csv.writer(buffer, lineterminator="\n")
+        escritor.writerow(["Periodo", "idAsistente", "Categoria", "horasTrabajadas", "horasPagadas", "horasSinPaga", "montoAPagar"])
         for pago in pagos:
-            lineas.append(f"{pago['asistente_id']},{mes},{pago['horasPagadas']},{pago['monto']}")
+            escritor.writerow([mes, pago["asistente_id"], pago["categoria"], pago["horasTrabajadas"], pago["horasPagadas"], pago["horasSinPaga"], pago["monto"]])
         return{
             "mes":mes,
             "pagos":pagos,
             "total":sum((pago["monto"] for pago in pagos),Decimal(0)),
             "horasSinPaga":[pago for pago in pagos if pago["horasSinPaga"]>0],
             "incidencias":list(incidencias),
-            "archivo":{"nombre":f"{mes}Becas.csv","contenido":"\n".join(lineas)+"\n"}
+            "archivo":{"nombre":f"{mes}Becas.csv","contenido":buffer.getvalue()}
         }
     def _horas(self,minutos:int)->Decimal:
         return (Decimal(minutos)/60).quantize(Decimal("0.01"),rounding=ROUND_HALF_UP)
@@ -94,7 +98,7 @@ class CierreFacade:
             usados=usadosPorSemana.get(semana,0)
             usadosPorSemana[semana]=usados+marca.minutos
 
-            if marca.entrada<desde:
+            if marca.inicioTurno<desde:
                 continue
             libres=max(0,asistente.tope_semanal_minutos-usados)
             pagados=min(marca.minutos,libres)
@@ -109,6 +113,8 @@ class CierreFacade:
             return None
         return{
             "asistente_id":asistente_id,
+            "categoria":asistente.categoria,
+            "horasTrabajadas":self._horas(minutosPagados+minutosSinPaga),
             "horasPagadas":self._horas(minutosPagados),
             "horasSinPaga":self._horas(minutosSinPaga),
             "monto":monto.quantize(Decimal("0.01"),rounding=ROUND_HALF_UP),
@@ -123,6 +129,8 @@ class CierreFacade:
             if marca.incidencia:  # 3a / 3b: no se paga y se informa a Soporte
                 if marca.inicioTurno>=desde:
                     incidencias.append({"asistente_id":marca.asistente_id,"motivo":marca.incidencia})
+                continue
+            if marca.entrada is None and marca.salida is None:
                 continue
             porAsistente.setdefault(marca.asistente_id,[]).append(marca)
         pagos=[]

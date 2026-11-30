@@ -56,6 +56,9 @@ class DatosEnMemoria:
             if r.estudiante_id == estudiante_id and desde <= r.franja.inicio < hasta
         ]
     
+    def activas_del_estudiante(self, estudiante_id):
+        return [r for r in self.reservas if r.estudiante_id == estudiante_id and r.estado.esta_activa()]
+
     def de_maquina_franja(self, maquina_id, franja):
         return [
             r for r in self.reservas
@@ -98,6 +101,24 @@ class TestReservarMaquina(unittest.TestCase):
             self.reservar()
         self.assertEqual(len(self.datos.reservas), 1)
     
+    def test_6a_reserva_activa_en_otra_semana(self):
+        from datetime import timedelta
+        anterior = hora(8) - timedelta(days=7)
+        self.datos.guardar(Reserva(uuid4(), "est-1", "maq-2", Franja(anterior, anterior + timedelta(hours=1)), ReservaActiva()))
+        with self.assertRaisesRegex(ErrorReserva, "reserva activa"):
+            self.reservar()
+
+    def test_maquina_fuera_de_servicio(self):
+        self.datos.maquinas["maq-1"] = Maquina("maq-1", "lab-a", EstadoMaquina.FUERA_DE_SERVICIO)
+        with self.assertRaisesRegex(ErrorReserva, "no está disponible"):
+            self.reservar()
+        self.assertEqual(self.datos.reservas, [])
+
+    def test_maquina_en_otra_franja(self):
+        self.reservar()
+        self.reservar(10, 12, estudiante="est-2")
+        self.assertEqual(len(self.datos.reservas), 2)
+
     def test_7a_supera_seis_horas(self):
         # Tres reservas de horas, pero canceladas
         for inicio, fin in [(8, 10), (10, 12), (12, 14)]:

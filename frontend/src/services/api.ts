@@ -97,7 +97,8 @@ export const api = {
 };
 
 export const apiReservas = {
-  maquinas: () => getJSON<MaquinaAPI[]>(`${API_BASE}/api/maquinas`),
+  maquinas: (inicio?: string, fin?: string) => getJSON<MaquinaAPI[]>(`${API_BASE}/api/maquinas` +
+    (inicio && fin ? `?inicio=${encodeURIComponent(inicio)}&fin=${encodeURIComponent(fin)}` : '')),
 
   zonas: () => getJSON<string[]>(`${API_BASE}/api/zonas`),
 
@@ -160,12 +161,14 @@ export interface PreviewCierre {
   pagos: PagoCierre[];
   total: string;
   horasSinPaga: string[];
+  incidencias: { asistente_id: string; motivo: string }[];
 }
 
 export interface ResultadoCierre {
   mes: string;
   total: string;
   archivo: { nombre: string; contenido: string };
+  advertencias: string[];
 }
 
 export const apiCierre = {

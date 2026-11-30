@@ -61,6 +61,8 @@ class Franja:
 @solo_lectura("id", "laboratorio_id", "estado")
 class Maquina:
     def __init__(self, id: str, laboratorio_id: str, estado: EstadoMaquina = EstadoMaquina.DISPONIBLE) -> None:
+        if not isinstance(estado, EstadoMaquina):
+            raise ErrorReserva("Estado de máquina inválido.")
         if not id or not laboratorio_id:
             raise ErrorReserva("El id de la máquina y el del laboratorio no pueden estar vacíos.")
         self._id, self._laboratorio_id, self._estado = id, laboratorio_id, estado
@@ -69,6 +71,8 @@ class Maquina:
 @solo_lectura("id", "estudiante_id", "maquina_id", "franja", "estado")
 class Reserva:
     def __init__(self, id: UUID, estudiante_id: str, maquina_id: str, franja: Franja, estado: EstadoReserva) -> None:
+        if not isinstance(id, UUID) or not isinstance(franja, Franja) or not isinstance(estado, EstadoReserva):
+            raise ErrorReserva("Id, franja o estado de reserva inválidos.")
         if not estudiante_id or not maquina_id:
             raise ErrorReserva("El estudiante y la máquina son datos obligatorios.")
         self._id, self._estudiante_id, self._maquina_id = id, estudiante_id, maquina_id

@@ -155,9 +155,9 @@ class TestCerrarMes(unittest.TestCase):
         self.assertEqual(
             archivo["contenido"].splitlines(),
             [
-                "asistente_id,mes,horasPagadas,monto",
-                "ana,2026-11,2.00,2000.00",
-                "luis,2026-11,2.00,3000.00",
+                "Periodo,idAsistente,Categoria,horasTrabajadas,horasPagadas,horasSinPaga,montoAPagar",
+                "2026-11,ana,A,2.00,2.00,0.00,2000.00",
+                "2026-11,luis,B,2.00,2.00,0.00,3000.00",
             ],
         )
 
@@ -178,7 +178,7 @@ class TestCerrarMes(unittest.TestCase):
         resultado = self.caso.cerrar()
         self.assertEqual(resultado["pagos"], [])
         self.assertEqual(resultado["total"], Decimal("0"))
-        self.assertEqual(resultado["archivo"]["contenido"], "asistente_id,mes,horasPagadas,monto\n")
+        self.assertEqual(resultado["archivo"]["contenido"], "Periodo,idAsistente,Categoria,horasTrabajadas,horasPagadas,horasSinPaga,montoAPagar\n")
         self.assertIn("2026-11", self.datos.cierres)
 
     def test_2a_un_mes_cerrado_no_se_vuelve_a_calcular(self):
@@ -210,6 +210,12 @@ class TestCerrarMes(unittest.TestCase):
         self.assertEqual(resultado["pagos"], [])
         self.assertEqual([i["motivo"] for i in resultado["incidencias"]],
                          ["Salida sin entrada", "Salida anterior a la entrada"])
+
+    def test_turno_sin_marcas_no_genera_incidencia(self):
+        self.datos.marcas.append(Marca("ana", fecha(11, 3, 8), None, None))
+        resultado = self.caso.cerrar()
+        self.assertEqual(resultado["pagos"], [])
+        self.assertEqual(resultado["incidencias"], [])
 
     def test_5a_categoria_sin_tarifa_no_cierra_el_mes(self):
         self.marca("ana", 3, 8, 10)

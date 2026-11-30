@@ -160,12 +160,14 @@ export interface PreviewCierre {
   pagos: PagoCierre[];
   total: string;
   horasSinPaga: string[];
+  incidencias: { asistente_id: string; motivo: string }[];
 }
 
 export interface ResultadoCierre {
   mes: string;
   total: string;
   archivo: { nombre: string; contenido: string };
+  advertencias: string[];
 }
 
 export const apiCierre = {

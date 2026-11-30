@@ -31,6 +31,8 @@ from src.horario import (
 )
 
 import io
+from copy import deepcopy
+from threading import Lock
 from decimal import Decimal
 from fastapi.responses import StreamingResponse
 
@@ -69,15 +71,24 @@ class RepositorioReservasMock:
             "m-10": {"id": "m-10", "code": "M-10", "zone": "Fila B", "laboratorio_id": "lab-04", "status": "Fuera de servicio"},
         }
 
-    def hay_turno_en_franja(self, laboratorio_id, franja): return True
+    def hay_turno_en_franja(self, laboratorio_id, franja):
+        return any(t.habilita_reservas and t.franja.inicio <= franja.inicio
+                   and franja.fin <= t.franja.fin
+                   for t in repo_turnos.del_laboratorio(laboratorio_id, franja))
     def obtener(self, maquina_id):
         m = self.maquinas.get(maquina_id)
         if m is None: return None
         estado = EstadoMaquina.DISPONIBLE if m["status"] == "Disponible" else EstadoMaquina.FUERA_DE_SERVICIO
         return Maquina(m["id"], m["laboratorio_id"], estado)
     def de_maquina_franja(self, maquina_id, franja):
-        return [r for r in self.reservas if r.maquina_id == maquina_id]
-    def del_estudiante_semana(self, estudiante_id, desde, hasta): return self.reservas
+        return [r for r in self.reservas if r.maquina_id == maquina_id
+                and r.franja.inicio < franja.fin and franja.inicio < r.franja.fin]
+    def del_estudiante_semana(self, estudiante_id, desde, hasta):
+        return [r for r in self.reservas if r.estudiante_id == estudiante_id
+                and desde <= r.franja.inicio < hasta]
+    def activas_del_estudiante(self, estudiante_id):
+        return [r for r in self.reservas if r.estudiante_id == estudiante_id
+                and r.estado.esta_activa()]
     def guardar(self, reserva): self.reservas.append(reserva)
     def ahora(self): return datetime.now(HORA_CR_RESERVA)
 
@@ -289,17 +300,28 @@ class RepositorioTarifasMock:
 class RepositorioCierresMock:
     def __init__(self):
         self._cerrados = {}
+        self._lock = Lock()
 
     def mesCerrado(self, mes):
         return mes in self._cerrados
 
     def guardar(self, mes, resultado):
-        self._cerrados[mes] = resultado
+        with self._lock:
+            if mes in self._cerrados:
+                raise ErrorCierre(f"El mes {mes} ya fue cerrado.")
+            self._cerrados[mes] = deepcopy(resultado)
 
 
 class PlanillaYNotificadorMock:
-    def entregarPlanilla(self, resultado): pass
-    def notificarCierre(self, resultado): pass
+    def __init__(self):
+        self.entregas = []
+        self.notificaciones = []
+
+    def entregarPlanilla(self, resultado):
+        self.entregas.append(deepcopy(resultado))
+
+    def notificarCierre(self, resultado):
+        self.notificaciones.append(deepcopy(resultado))
 
 
 reloj_cierre = RelojCierreMock()
@@ -353,7 +375,7 @@ def reservas_semana_estudiante(estudiante_id: str, fecha: str):
     inicio = _dt.combine(lunes, time.min, tzinfo=HORA_CR_RESERVA)
     fin = inicio + timedelta(days=7)
     reservas = list(repo_reservas.del_estudiante_semana(estudiante_id, inicio, fin))
-    minutos = sum(r.franja.minutos for r in reservas if r.estado.esta_activa())
+    minutos = sum(r.franja.minutos for r in reservas)
     return {
         "activas": [
             {
@@ -375,8 +397,6 @@ def reservar(req: ReservaRequest):
         fin = datetime.fromisoformat(req.fin).replace(tzinfo=HORA_CR_RESERVA)
         franja = FranjaReserva(inicio, fin)
         resultado = facade_reservas.reservar(req.estudiante_id, req.laboratorio_id, req.maquina_id, franja)
-        if req.maquina_id in repo_reservas.maquinas:
-            repo_reservas.maquinas[req.maquina_id]["status"] = "Ocupada"
         return {"status": "ok", "data": resultado}
     except ErrorReserva as e:
         return {"status": "error", "mensaje": str(e)}

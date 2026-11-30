@@ -22,6 +22,7 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
   const [periodLabel, setPeriodLabel] = useState<string>('Cargando…');
   const [yaCerrado, setYaCerrado] = useState(false);
   const [preview, setPreview] = useState<PreviewCierre | null>(null);
+  const [advertencias, setAdvertencias] = useState<string[]>([]);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -74,6 +75,7 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
     setConfirmModalOpen(false);
     try {
       const res = await apiCierre.ejecutar();
+      setAdvertencias(res.advertencias ?? []);
       setYaCerrado(true);
       onToast({
         title: `Cierre de ${periodLabel} completado`,
@@ -136,8 +138,7 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
               }
             >
               <span>
-                <strong>Cierre definitivo de {periodLabel}.</strong> No modificable y entregado a
-                Planilla.
+                <strong>Cierre definitivo de {periodLabel}.</strong> No modificable. La entrega a Planilla y la notificación a Soporte se solicitan mediante los adaptadores de demostración.
               </span>
             </Alert>
           ) : (
@@ -149,11 +150,18 @@ export function MonthlyCloseView({ onToast }: MonthlyCloseViewProps) {
                     semanal. El cierre puede continuar y se notificará a Soporte.
                   </>
                 ) : (
-                  <>No se detectaron incidencias. El cierre puede ejecutarse.</>
+                  <>No se detectaron horas sin paga. El cierre puede ejecutarse.</>
                 )}
               </span>
             </Alert>
           )}
+
+          {preview?.incidencias?.map((incidencia, i) => (
+            <Alert key={i} variant="warning">{incidencia.asistente_id}: {incidencia.motivo}. No se paga esa marca.</Alert>
+          ))}
+          {advertencias.map((advertencia, i) => (
+            <Alert key={i} variant="warning">{advertencia}</Alert>
+          ))}
 
           {/* Tabla escritorio */}
           <div className="hidden overflow-hidden rounded-xl border border-zinc-200 bg-white md:block">

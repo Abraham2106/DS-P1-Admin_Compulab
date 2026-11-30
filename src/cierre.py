@@ -29,6 +29,8 @@ class Marca:
     @property
     def incidencia(self) -> str | None:
         """3a / 3b: motivo por el que la marca no se puede pagar, o None si esta completa."""
+        if self._entrada is None and self._salida is None:
+            return None  # S7: turno no cubierto, sin incidencia de pago
         if self._salida is None:
             return "Entrada sin salida"
         if self._entrada is None:
@@ -39,4 +41,4 @@ class Marca:
 
     @property
     def minutos(self) -> int:
-        return 0 if self.incidencia else int((self._salida - self._entrada).total_seconds() // 60)
+        return 0 if self.incidencia or self._entrada is None or self._salida is None else int((self._salida - self._entrada).total_seconds() // 60)

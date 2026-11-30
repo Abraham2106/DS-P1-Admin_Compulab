@@ -14,6 +14,8 @@ class RepositorioReservas(Protocol):
         hasta: datetime
     ) -> Iterable[Reserva]: ...
 
+    def activas_del_estudiante(self, estudiante_id: str) -> Iterable[Reserva]: ...
+
     def de_maquina_franja(
         self,
         maquina_id: str,
@@ -116,9 +118,9 @@ class ReservaFacade:
 
     def verificarReservaActiva(self, estudiante_id: str, franja: Franja) -> bool:
         """Función para comprobar si el estudiante ya cuenta con una reserva activa."""
-        reservas_semana = self._reservas_del_estudiante(estudiante_id, franja)
+        reservas_activas = self._reservas.activas_del_estudiante(estudiante_id)
         
-        for reserva in reservas_semana:
+        for reserva in reservas_activas:
             if reserva.estado.esta_activa():
                 return True
         return False

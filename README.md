@@ -1,10 +1,10 @@
-# DS-P1-Admin_Compulab - Proyecto Diseño · Administración de Laboratorios CompuLab
-**Comando para ejecutar las pruebas y las funciones de aptitud (Se hace desde la carpeta raíz):**
+# DS-P1-Admin_Compulab · Administración de Laboratorios CompuLab
+Requisitos: Python 3.11+ y Node.js 20.19+.
+**Instalar** (desde la raíz):
 ```bash
-python -m pytest tests -v
+pip install -r requirements.txt
+cd frontend && npm install
 ```
-**Instalar dependencias, así como levantar el backend y frontend juntos (Ambos comandos desde la carpeta `frontend/`):**
-```bash
-npm install
-npm run dev
-```
+**Correr las pruebas y funciones de aptitud** (desde la raíz): `python -m pytest tests -v`
+
+**Levantar backend y frontend** (desde `frontend/`): `npm run dev` y abrir http://localhost:5173

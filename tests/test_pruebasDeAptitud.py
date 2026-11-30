@@ -1,3 +1,7 @@
+# Se realizaron cambios con respecto al commit c822ad5 ya que su comportamiento
+# debia ser el del ADR-006, y la descripcion del documento: se agrega la funcion
+# de aptitud FA-3 (sin atributos publicos en el dominio) con su prueba que planta una violacion.
+
 """Funciones de aptitud del diseño.
 
 Cada función verifica una propiedad de la arquitectura leyendo el código fuente
@@ -15,7 +19,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 SRC = RAIZ / "src"
 
-DOMINIO = [SRC / "horario.py", SRC / "reservas.py"]
+DOMINIO = [SRC / "horario.py", SRC / "reservas.py", SRC / "cierre.py"]
 APP = sorted((SRC / "app").glob("*.py"))
 
 # Lo que cada capa no puede importar
@@ -67,6 +71,23 @@ def violaciones_de_io(codigo: str) -> list[str]:
     return encontradas
 
 
+# Función de aptitud 3: sin atributos públicos en el dominio
+def violaciones_de_atributos_publicos(codigo: str) -> list[str]:
+    encontradas = []
+    for clase in (n for n in ast.walk(ast.parse(codigo)) if isinstance(n, ast.ClassDef)):
+        decoradores = [d.func if isinstance(d, ast.Call) else d for d in clase.decorator_list]
+        if any(getattr(d, "id", getattr(d, "attr", "")) == "dataclass" for d in decoradores):
+            encontradas.append(f"{clase.name}: @dataclass")
+        for nodo in ast.walk(clase):
+            objetivos = nodo.targets if isinstance(nodo, ast.Assign) else [getattr(nodo, "target", None)]
+            for o in objetivos:
+                if isinstance(o, ast.Attribute) and getattr(o.value, "id", "") == "self" and not o.attr.startswith("_"):
+                    encontradas.append(f"{clase.name}.{o.attr}")
+            if isinstance(nodo, ast.AnnAssign) and nodo in clase.body and not nodo.target.id.startswith("_"):
+                encontradas.append(f"{clase.name}.{nodo.target.id}")
+    return encontradas
+
+
 def leer(ruta: Path) -> str:
     return ruta.read_text(encoding="utf-8")
 
@@ -92,6 +113,12 @@ class TestFuncionesDeAptitud(unittest.TestCase):
         for ruta in DOMINIO + APP:
             with self.subTest(archivo=ruta.name):
                 self.assertEqual(violaciones_de_io(leer(ruta)), [])
+
+
+    def test_el_dominio_no_tiene_atributos_publicos(self):
+        for ruta in DOMINIO:
+            with self.subTest(archivo=ruta.name):
+                self.assertEqual(violaciones_de_atributos_publicos(leer(ruta)), [])
 
 
 class TestAptitudEncuentraViolacionesPlantadas(unittest.TestCase):
@@ -136,6 +163,19 @@ class TestAptitudEncuentraViolacionesPlantadas(unittest.TestCase):
         ):
             with self.subTest(codigo=codigo):
                 self.assertNotEqual(violaciones_de_io(codigo), [])
+
+    def test_atributos_detecta_campos_publicos_y_dataclass(self):
+        for codigo in (
+            "class Turno:\n    def __init__(self, id):\n        self.id = id",
+            "@dataclass(frozen=True)\nclass Franja:\n    inicio: int",
+            "class Asistente:\n    nombre: str",
+        ):
+            with self.subTest(codigo=codigo):
+                self.assertNotEqual(violaciones_de_atributos_publicos(codigo), [])
+
+    def test_atributos_no_da_falsos_positivos(self):
+        codigo = "class Turno:\n    LIMITE = 2\n    def __init__(self, id):\n        self._id = id"
+        self.assertEqual(violaciones_de_atributos_publicos(codigo), [])
 
     def test_io_no_da_falsos_positivos(self):
         codigo = "from datetime import datetime\nahora = self._reloj.ahora()\nx = datetime(2026, 1, 1)"

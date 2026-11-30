@@ -2,7 +2,7 @@
 # debia ser el del cierre del mes del documento: tarifa por categoria, marcas
 # incompletas informadas, y entrega a Planilla y notificacion a Soporte.
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from datetime import datetime, time, timedelta
@@ -343,8 +343,22 @@ cierre_facade = CierreFacade(
 # Endpoints del CU de Reservar una máquina
 
 @app.get("/api/maquinas")
-def obtener_maquinas():
-    return list(repo_reservas.maquinas.values())
+def obtener_maquinas(inicio: str | None = None, fin: str | None = None):
+    maquinas = [dict(m) for m in repo_reservas.maquinas.values()]
+    if inicio is None and fin is None:
+        return maquinas
+    if inicio is None or fin is None:
+        raise HTTPException(400, "Indique inicio y fin")
+    try:
+        franja = FranjaReserva(datetime.fromisoformat(inicio).replace(tzinfo=HORA_CR_RESERVA),
+                              datetime.fromisoformat(fin).replace(tzinfo=HORA_CR_RESERVA))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    for m in maquinas:
+        if m["status"] == "Disponible" and any(r.estado.esta_activa()
+                for r in repo_reservas.de_maquina_franja(m["id"], franja)):
+            m["status"] = "Ocupada"
+    return maquinas
 
 @app.get("/api/zonas")
 def obtener_zonas():
@@ -384,7 +398,7 @@ def reservas_semana_estudiante(estudiante_id: str, fecha: str):
                 "inicio": r.franja.inicio.strftime("%Y-%m-%dT%H:%M"),
                 "fin": r.franja.fin.strftime("%Y-%m-%dT%H:%M"),
             }
-            for r in reservas if r.estado.esta_activa()
+            for r in repo_reservas.activas_del_estudiante(estudiante_id)
         ],
         "minutos_usados": minutos,
         "horas_usadas": minutos / 60,

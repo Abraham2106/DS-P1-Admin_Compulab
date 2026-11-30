@@ -7,7 +7,6 @@ puedo explicar por que se acepta o se rechaza un turno.
 """
 
 import unittest
-from dataclasses import replace
 from datetime import datetime, time
 from uuid import uuid4
 
@@ -130,7 +129,7 @@ class TestAsignarTurno(unittest.TestCase):
         self.assertEqual(self.datos.turnos, [])
 
     def test_rechaza_coordinador_de_otro_laboratorio(self):
-        self.coordinador = replace(self.coordinador, laboratorio_id="lab-b")
+        self.coordinador = Coordinador("coord", Rol.LABORATORIO, "lab-b")
         with self.assertRaisesRegex(ErrorAsignacion, "permiso"):
             self.asignar()
         self.assertEqual(self.datos.turnos, [])
@@ -140,13 +139,13 @@ class TestAsignarTurno(unittest.TestCase):
         self.assertEqual(self.asignar().laboratorio_id, "lab-a")
 
     def test_rechaza_asistente_inactivo(self):
-        self.datos.asistente = replace(self.datos.asistente, activo=False)
+        self.datos.asistente = Asistente("ana", False, 240, frozenset({"lab-a", "lab-b"}), self.datos.asistente.disponibilidad)
         with self.assertRaisesRegex(ErrorAsignacion, "inactivo"):
             self.asignar()
         self.assertEqual(self.datos.turnos, [])
 
     def test_rechaza_laboratorio_no_declarado(self):
-        self.datos.asistente = replace(self.datos.asistente, laboratorios=frozenset({"lab-b"}))
+        self.datos.asistente = Asistente("ana", True, 240, frozenset({"lab-b"}), self.datos.asistente.disponibilidad)
         with self.assertRaisesRegex(ErrorAsignacion, "ese laboratorio"):
             self.asignar()
         self.assertEqual(self.datos.turnos, [])

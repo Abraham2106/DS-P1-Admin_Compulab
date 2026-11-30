@@ -1,7 +1,12 @@
-from dataclasses import dataclass
+# Se realizaron cambios con respecto al commit 515f3f1 ya que su comportamiento
+# debia ser el del enunciado (B.3) y el catalogo de clases: atributos privados
+# e invariantes verificadas en el constructor.
+
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from uuid import UUID
+
+from .horario import solo_lectura
 
 HORA_COSTA_RICA = timezone(timedelta(hours = -6))
 
@@ -33,54 +38,38 @@ class ReservaExpirada(EstadoReserva):
     pass
 
 
-@dataclass(frozen = True)
+@solo_lectura("inicio", "fin")
 class Franja:
-    inicio: datetime
-    fin: datetime
-
-    def __post_init__(self) -> None:
-        if self.inicio.utcoffset() is None or self.fin.utcoffset() is None:
+    def __init__(self, inicio: datetime, fin: datetime) -> None:
+        if inicio.utcoffset() is None or fin.utcoffset() is None:
             raise ErrorReserva("Debes de indicar la zona horaria de la franja.")
-        
-        inicio = self.inicio.astimezone(HORA_COSTA_RICA)
-        fin = self.fin.astimezone(HORA_COSTA_RICA)
-
+        inicio = inicio.astimezone(HORA_COSTA_RICA)
+        fin = fin.astimezone(HORA_COSTA_RICA)
         if fin <= inicio:
             raise ErrorReserva("El fin debe de ser posterior al inicio.")
-        
         if fin.date() != inicio.date():
             raise ErrorReserva("La reserva no puede pasar la medianoche")
-
         if (fin - inicio) > timedelta(hours = 2):
             raise ErrorReserva("La reserva no puede superar las 2 horas.")
-
-        object.__setattr__(self, "inicio", inicio)
-        object.__setattr__(self, "fin", fin)
+        self._inicio, self._fin = inicio, fin
 
     @property
     def minutos(self) -> int:
-        return int((self.fin - self.inicio).total_seconds() // 60)
+        return int((self._fin - self._inicio).total_seconds() // 60)
 
 
-@dataclass(frozen = True)
+@solo_lectura("id", "laboratorio_id", "estado")
 class Maquina:
-    id: str
-    laboratorio_id: str
-    estado: EstadoMaquina  = EstadoMaquina.DISPONIBLE
-
-    def __post_init__(self) -> None:
-        if not self.id or not self.laboratorio_id:
+    def __init__(self, id: str, laboratorio_id: str, estado: EstadoMaquina = EstadoMaquina.DISPONIBLE) -> None:
+        if not id or not laboratorio_id:
             raise ErrorReserva("El id de la máquina y el del laboratorio no pueden estar vacíos.")
+        self._id, self._laboratorio_id, self._estado = id, laboratorio_id, estado
 
 
-@dataclass(frozen = True)
+@solo_lectura("id", "estudiante_id", "maquina_id", "franja", "estado")
 class Reserva:
-    id: UUID
-    estudiante_id: str
-    maquina_id: str
-    franja: Franja
-    estado: EstadoReserva
-
-    def __post_init__(self) -> None:
-        if not self.estudiante_id or not self.maquina_id:
+    def __init__(self, id: UUID, estudiante_id: str, maquina_id: str, franja: Franja, estado: EstadoReserva) -> None:
+        if not estudiante_id or not maquina_id:
             raise ErrorReserva("El estudiante y la máquina son datos obligatorios.")
+        self._id, self._estudiante_id, self._maquina_id = id, estudiante_id, maquina_id
+        self._franja, self._estado = franja, estado

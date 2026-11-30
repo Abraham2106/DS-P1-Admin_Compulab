@@ -1,10 +1,22 @@
-from dataclasses import dataclass, replace
+# Se realizaron cambios con respecto al commit e957efa ya que su comportamiento
+# debia ser el del enunciado (B.3) y el catalogo de clases: atributos privados
+# e invariantes verificadas en el constructor.
+
 from datetime import datetime, time, timedelta, timezone
 from enum import Enum
 from uuid import UUID
 
 
 HORA_COSTA_RICA = timezone(timedelta(hours=-6))
+
+
+def solo_lectura(*nombres):
+    """Expone cada atributo privado _nombre como propiedad de solo lectura."""
+    def decorar(clase):
+        for nombre in nombres:
+            setattr(clase, nombre, property(lambda self, privado="_" + nombre: getattr(self, privado)))
+        return clase
+    return decorar
 
 
 class ErrorAsignacion(ValueError):
@@ -16,92 +28,95 @@ class Rol(Enum):
     SOPORTE = "coordinador de soporte"
 
 
-@dataclass(frozen=True)
+@solo_lectura("id", "rol", "laboratorio_id")
 class Coordinador:
-    id: str
-    rol: Rol
-    laboratorio_id: str | None = None
+    def __init__(self, id: str, rol: Rol, laboratorio_id: str | None = None) -> None:
+        if not id or (rol is Rol.LABORATORIO) != bool(laboratorio_id):
+            raise ErrorAsignacion("El coordinador de laboratorio tiene un laboratorio; el de soporte, ninguno.")
+        self._id, self._rol, self._laboratorio_id = id, rol, laboratorio_id
 
     def puede_asignar(self, laboratorio_id: str) -> bool:
-        return self.rol is Rol.SOPORTE or (
-            self.rol is Rol.LABORATORIO and self.laboratorio_id == laboratorio_id
+        return self._rol is Rol.SOPORTE or (
+            self._rol is Rol.LABORATORIO and self._laboratorio_id == laboratorio_id
         )
 
 
-@dataclass(frozen=True)
+@solo_lectura("inicio", "fin")
 class Franja:
-    inicio: datetime
-    fin: datetime
-
-    def __post_init__(self) -> None:
-        if self.inicio.utcoffset() is None or self.fin.utcoffset() is None:
+    def __init__(self, inicio: datetime, fin: datetime) -> None:
+        if inicio.utcoffset() is None or fin.utcoffset() is None:
             raise ErrorAsignacion("Indica la zona horaria de la franja.")
-        inicio = self.inicio.astimezone(HORA_COSTA_RICA)
-        fin = self.fin.astimezone(HORA_COSTA_RICA)
+        inicio = inicio.astimezone(HORA_COSTA_RICA)
+        fin = fin.astimezone(HORA_COSTA_RICA)
         if fin <= inicio or fin.date() != inicio.date():
             raise ErrorAsignacion("El fin debe ser posterior al inicio, el mismo dia.")
         if any(valor.second or valor.microsecond for valor in (inicio, fin)):
             raise ErrorAsignacion("Indica el inicio y el fin en minutos enteros.")
-        object.__setattr__(self, "inicio", inicio)
-        object.__setattr__(self, "fin", fin)
+        self._inicio, self._fin = inicio, fin
 
     @property
     def minutos(self) -> int:
-        return (self.fin - self.inicio) // timedelta(minutes=1)
+        return (self._fin - self._inicio) // timedelta(minutes=1)
 
     def se_traslapa(self, otra: "Franja") -> bool:
-        return self.inicio < otra.fin and otra.inicio < self.fin
+        return self._inicio < otra.fin and otra.inicio < self._fin
+
+    def __eq__(self, otra: object) -> bool:
+        return isinstance(otra, Franja) and (self._inicio, self._fin) == (otra.inicio, otra.fin)
+
+    def __hash__(self) -> int:
+        return hash((self._inicio, self._fin))
 
 
-@dataclass(frozen=True)
+@solo_lectura("dia", "inicio", "fin")
 class BloqueDisponible:
-    dia: int  # Lunes = 0, domingo = 6.
-    inicio: time
-    fin: time
-
-    def __post_init__(self) -> None:
-        if not 0 <= self.dia <= 6 or self.fin <= self.inicio:
+    def __init__(self, dia: int, inicio: time, fin: time) -> None:  # Lunes = 0, domingo = 6.
+        if not 0 <= dia <= 6 or fin <= inicio:
             raise ValueError("El bloque de disponibilidad no es valido.")
+        self._dia, self._inicio, self._fin = dia, inicio, fin
 
 
-@dataclass(frozen=True)
+@solo_lectura("id", "activo", "tope_semanal_minutos", "laboratorios", "disponibilidad", "categoria")
 class Asistente:
-    id: str
-    activo: bool
-    tope_semanal_minutos: int
-    laboratorios: frozenset[str]
-    disponibilidad: tuple[BloqueDisponible, ...]
-
-    def __post_init__(self) -> None:
-        if self.tope_semanal_minutos < 0:
-            raise ValueError("El tope semanal no puede ser negativo.")
+    def __init__(
+        self, id: str, activo: bool, tope_semanal_minutos: int, laboratorios: frozenset[str],
+        disponibilidad: tuple[BloqueDisponible, ...], categoria: str | None = None,
+    ) -> None:
+        if not id or tope_semanal_minutos <= 0 or not laboratorios:
+            raise ValueError("El asistente necesita id, un tope mayor que cero y al menos un laboratorio.")
+        self._id, self._activo, self._tope_semanal_minutos = id, activo, tope_semanal_minutos
+        self._laboratorios, self._disponibilidad = frozenset(laboratorios), tuple(disponibilidad)
+        self._categoria = categoria  # la asigna el coordinador de soporte; define la tarifa
 
     def esta_disponible(self, franja: Franja) -> bool:
         hasta = franja.inicio.time()
-        bloques = sorted(self.disponibilidad, key=lambda bloque: bloque.inicio)
+        bloques = sorted(self._disponibilidad, key=lambda bloque: bloque.inicio)
         for bloque in bloques:
             if bloque.dia == franja.inicio.weekday() and bloque.inicio <= hasta:
                 hasta = max(hasta, bloque.fin)
         return hasta >= franja.fin.time()
 
 
-@dataclass(frozen=True)
+@solo_lectura("coordinador_id", "registrada_en")
 class Aceptacion:
-    coordinador_id: str
-    registrada_en: datetime
+    def __init__(self, coordinador_id: str, registrada_en: datetime) -> None:
+        self._coordinador_id, self._registrada_en = coordinador_id, registrada_en
 
 
-@dataclass(frozen=True)
+@solo_lectura("id", "laboratorio_id", "franja", "asistente_id", "aceptacion")
 class Turno:
-    id: UUID
-    laboratorio_id: str
-    franja: Franja
-    asistente_id: str | None
-    aceptacion: Aceptacion | None = None
+    def __init__(
+        self, id: UUID, laboratorio_id: str, franja: Franja, asistente_id: str | None,
+        aceptacion: Aceptacion | None = None,
+    ) -> None:
+        if not laboratorio_id or not isinstance(franja, Franja):
+            raise ErrorAsignacion("El turno necesita un laboratorio y una franja valida.")
+        self._id, self._laboratorio_id, self._franja = id, laboratorio_id, franja
+        self._asistente_id, self._aceptacion = asistente_id, aceptacion
 
     @property
     def habilita_reservas(self) -> bool:
-        return self.asistente_id is not None
+        return self._asistente_id is not None
 
     def dejar_pendiente(self) -> "Turno":
-        return replace(self, asistente_id=None, aceptacion=None)
+        return Turno(self._id, self._laboratorio_id, self._franja, None)

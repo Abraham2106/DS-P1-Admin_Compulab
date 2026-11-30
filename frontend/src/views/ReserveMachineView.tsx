@@ -53,12 +53,10 @@ export function ReserveMachineView({ onToast }: ReserveMachineViewProps) {
   useEffect(() => {
     (async () => {
       try {
-        const [maq, zon, labsData] = await Promise.all([
-          apiReservas.maquinas(),
+        const [zon, labsData] = await Promise.all([
           apiReservas.zonas(),
           apiReservas.laboratorios(),
         ]);
-        setMachinesFromApi(maq);
         setZonas(zon);
         setLabs(labsData);
         if (labsData.length) setLabId(labsData[0].id);
@@ -70,19 +68,28 @@ export function ReserveMachineView({ onToast }: ReserveMachineViewProps) {
 
   // Se consulta si hay turno de asistente en la franja elegida
   useEffect(() => {
-    if (!labId || !date || !startTime || !endTime) return;
+    setAbierto(null);
+    setSelectedMachineId(null);
+    setMachinesFromApi([]);
+    if (!labId || !date || !startTime || !endTime || toHours(endTime) <= toHours(startTime) || toHours(endTime) - toHours(startTime) > 2) return;
+    let vigente = true;
     (async () => {
       try {
-        const { abierto: abiertoReal } = await apiReservas.hayTurnoEnFranja(
-          labId,
-          `${date}T${startTime}:00`,
-          `${date}T${endTime}:00`,
-        );
-        setAbierto(abiertoReal);
+        const inicio = `${date}T${startTime}:00`;
+        const fin = `${date}T${endTime}:00`;
+        const [{ abierto: abiertoReal }, maquinas] = await Promise.all([
+          apiReservas.hayTurnoEnFranja(labId, inicio, fin),
+          apiReservas.maquinas(inicio, fin),
+        ]);
+        if (vigente) {
+          setAbierto(abiertoReal);
+          setMachinesFromApi(maquinas);
+        }
       } catch {
-        setAbierto(null);
+        if (vigente) setAbierto(null);
       }
     })();
+    return () => { vigente = false; };
   }, [labId, date, startTime, endTime]);
 
   // Se consultan las reservas activas y horas semanales del estudiante
@@ -153,7 +160,7 @@ export function ReserveMachineView({ onToast }: ReserveMachineViewProps) {
         onAction: () => setReceiptOpen(false),
       });
 
-      const maquinasActualizadas = await apiReservas.maquinas();
+      const maquinasActualizadas = await apiReservas.maquinas(`${date}T${startTime}:00`, `${date}T${endTime}:00`);
       setMachinesFromApi(maquinasActualizadas);
       await recargarResumenSemana();
     } catch (e) {
